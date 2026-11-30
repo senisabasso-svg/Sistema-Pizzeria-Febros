@@ -1,0 +1,18 @@
+﻿{
+  "java.project.sourcePaths": [
+    "src"
+  ],
+  "java.project.outputPath": "build/classes",
+  "java.project.referencedLibraries": [
+    "dist/lib/**/*.jar"
+  ],
+  "files.exclude": {
+    "qa-reports": true
+  },
+  "java.import.exclusions": [
+    "**/qa-tests/**",
+    "**/qa-reports/**",
+    "**/build/**",
+    "**/dist/**"
+  ]
+}

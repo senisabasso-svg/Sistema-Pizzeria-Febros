@@ -23,39 +23,43 @@ public class conection {
     }
 
     /**
-     * Prioridad: carpeta del JAR → carpeta padre → crear junto al JAR.
+     * Prioridad:
+     * 1) -Dproyectomago.db.path=...
+     * 2) prueba.db en el directorio de trabajo (donde está Iniciar.bat)
+     * 3) prueba.db junto al JAR
+     * 4) crear/usar junto al JAR
+     * No busca en la carpeta padre (evita agarrar una DB vacía vieja del escritorio).
      */
     public static String resolveDatabasePath() {
         String override = System.getProperty("proyectomago.db.path");
         if (override != null && !override.isBlank()) {
-            return override;
+            return new File(override).getAbsolutePath();
         }
+
+        File inCwd = new File(System.getProperty("user.dir"), DB_FILE_NAME);
+        if (inCwd.exists()) {
+            return inCwd.getAbsolutePath();
+        }
+
         try {
-            File jarDir = new File(conection.class
+            File codeLoc = new File(conection.class
                     .getProtectionDomain()
                     .getCodeSource()
                     .getLocation()
-                    .toURI())
-                    .getParentFile();
-
-            File inJarDir = new File(jarDir, DB_FILE_NAME);
-            if (inJarDir.exists()) {
+                    .toURI());
+            // Si es el .jar, la carpeta es el parent; si es /classes, también.
+            File jarDir = codeLoc.isFile() ? codeLoc.getParentFile() : codeLoc;
+            if (jarDir != null) {
+                File inJarDir = new File(jarDir, DB_FILE_NAME);
+                if (inJarDir.exists()) {
+                    return inJarDir.getAbsolutePath();
+                }
                 return inJarDir.getAbsolutePath();
             }
-
-            File parent = jarDir.getParentFile();
-            if (parent != null) {
-                File inParent = new File(parent, DB_FILE_NAME);
-                if (inParent.exists()) {
-                    return inParent.getAbsolutePath();
-                }
-            }
-
-            return inJarDir.getAbsolutePath();
-        } catch (Exception e) {
-            File cwd = new File(System.getProperty("user.dir"), DB_FILE_NAME);
-            return cwd.getAbsolutePath();
+        } catch (Exception ignored) {
+            // fallback abajo
         }
+        return inCwd.getAbsolutePath();
     }
 
     /** Solo para tests: fuerza recrear schema en la próxima conexión. */
@@ -135,7 +139,8 @@ public class conection {
                 + "costo_total REAL NOT NULL DEFAULT 0, "
                 + "cliente_id INTEGER, "
                 + "cliente_celular TEXT, "
-                + "cliente_documento TEXT"
+                + "cliente_documento TEXT, "
+                + "forma_pago TEXT DEFAULT 'EFECTIVO'"
                 + ");";
 
         String clientes = "CREATE TABLE IF NOT EXISTS clientes ("
@@ -160,6 +165,7 @@ public class conection {
             ensureColumn(stmt, "venta_detalle", "cliente_id", "INTEGER");
             ensureColumn(stmt, "venta_detalle", "cliente_celular", "TEXT");
             ensureColumn(stmt, "venta_detalle", "cliente_documento", "TEXT");
+            ensureColumn(stmt, "venta_detalle", "forma_pago", "TEXT DEFAULT 'EFECTIVO'");
         } catch (SQLException e) {
             System.out.println("Error al verificar tablas: " + e.getMessage());
         }

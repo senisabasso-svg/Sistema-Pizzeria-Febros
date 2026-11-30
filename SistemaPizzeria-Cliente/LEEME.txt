@@ -1,25 +1,21 @@
 SISTEMA PIZZERIA - INSTALACION EN PC DEL CLIENTE
 ================================================
+Actualizado: 28/11/2026 (fix ruta DB + productos Kemas)
 
-REQUISITO
-- Tener instalado Java 17 o superior
-  (https://www.java.com o Adoptium/Temurin)
+IMPORTANTE
+- Descomprimi TODO junto (jar + prueba.db + lib + Iniciar.bat)
+- Arranca SOLO con Iniciar.bat (no abras el jar a mano)
+- Si antes tenias una prueba.db vieja en el Escritorio, ignoral a: este pack usa la de ESTA carpeta
+
+Cliente: Kemas MiniGrill
+Productos: 23 items migrados
+Ventas/caja/informes: en cero
+
+REQUISITO: Java 17+
 
 COMO USAR
-1. Descomprimi esta carpeta donde quieras (ej: C:\SistemaPizzeria)
-2. Doble clic en Iniciar.bat
-3. En "Configuracion comercio":
-   - Pone el nombre del local
-   - Subi el logo
-   - Elegi la impresora de tickets
-4. En "Productos" carga el menu y precios
-
-CONTENIDO
-- ProyectoMago.jar     -> el programa (ultima version)
-- lib\                 -> driver SQLite
-- prueba.db            -> base VACIA (sin productos ni ventas)
-- login_bg.jpg         -> fondo del login
-- Iniciar.bat          -> arranque
-
-NOTA
-No hace falta internet. Todo corre local en la PC.
+1. Descomprimi en C:\SistemaPizzeria (o similar)
+2. Doble clic Iniciar.bat
+3. Configura nombre/logo/impresora
+4. Los productos ya estan cargados
+5. Abri Caja antes de cobrar

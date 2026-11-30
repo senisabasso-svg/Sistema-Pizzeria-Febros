@@ -28,14 +28,18 @@ if not exist "lib\sqlite-jdbc-3.39.3.0.jar" (
 )
 
 if not exist "prueba.db" (
-  echo No hay base de datos. Se creara al iniciar...
+  echo ERROR: Falta prueba.db en esta carpeta.
+  echo No inicies desde otro directorio ni uses una DB vieja del Escritorio.
+  pause
+  exit /b 1
 )
 
+echo Usando base: "%~dp0prueba.db"
 echo Abriendo sistema...
-start "" javaw -jar "ProyectoMago.jar"
+start "" javaw -Dproyectomago.db.path="%~dp0prueba.db" -jar "ProyectoMago.jar"
 if errorlevel 1 (
   echo.
   echo Fallo javaw, probando con java...
-  java -jar "ProyectoMago.jar"
+  java -Dproyectomago.db.path="%~dp0prueba.db" -jar "ProyectoMago.jar"
   pause
 )

@@ -2,7 +2,7 @@ package proyectomago.panelclass;
 
 import connectDatabase.conection;
 import java.awt.BorderLayout;
-import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -17,9 +17,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Date;
 import java.awt.event.ActionListener;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.DefaultListModel;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -42,8 +44,12 @@ import javax.swing.border.EmptyBorder;
  */
 public class PrincipalPanel extends JPanel {
 
-    private final ArrayList<Pedido> listaPedidos = new ArrayList<>();
+    private static final int MAX_VENTAS = 8;
+
+    private final List<VentaEnCurso> ventas = new ArrayList<>();
+    private int ventaActiva = 0;
     private final DefaultListModel<Pedido> listModel = new DefaultListModel<>();
+    private JPanel tabsBar;
 
     private final JComboBox<String> comboProducto = new JComboBox<>();
     private final JComboBox<String> comboNota = new JComboBox<>(new String[]{
@@ -71,10 +77,14 @@ public class PrincipalPanel extends JPanel {
         setLayout(new BorderLayout(14, 14));
         setBorder(new EmptyBorder(12, 14, 14, 14));
 
+        ventas.add(new VentaEnCurso());
+        ventaActiva = 0;
+
         add(buildHeader(), BorderLayout.NORTH);
         add(buildBody(), BorderLayout.CENTER);
 
         aplicarBranding();
+        refrescarPestanas();
         comboProducto.addActionListener(productoListener);
         comboCliente.addActionListener(e -> onClienteSeleccionado());
         cargarMenu();
@@ -227,23 +237,30 @@ public class PrincipalPanel extends JPanel {
 
     private JPanel buildClientCard() {
         JPanel card = card("Cliente / delivery");
-        card.setLayout(new GridBagLayout());
+        card.setLayout(new BorderLayout(0, 10));
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setOpaque(false);
         GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(7, 4, 7, 4);
+        c.insets = new Insets(4, 2, 4, 2);
         c.fill = GridBagConstraints.HORIZONTAL;
         c.weightx = 1;
         c.gridx = 0;
+        c.anchor = GridBagConstraints.NORTHWEST;
 
-        c.gridy = 0;
-        card.add(fieldLabel("Cliente (opcional)"), c);
-        c.gridy = 1;
+        int y = 0;
+        c.gridy = y++;
+        form.add(fieldLabel("Cliente (opcional)"), c);
+        c.gridy = y++;
         styleCombo(comboCliente);
-        card.add(comboCliente, c);
+        comboCliente.setPreferredSize(new Dimension(10, 38));
+        form.add(comboCliente, c);
 
-        c.gridy = 2;
+        c.gridy = y++;
         lblClienteInfo.setFont(UiTheme.SMALL);
         lblClienteInfo.setForeground(UiTheme.MUTED);
-        card.add(lblClienteInfo, c);
+        lblClienteInfo.setBorder(new EmptyBorder(2, 2, 6, 2));
+        form.add(lblClienteInfo, c);
 
         JPanel clienteActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         clienteActions.setOpaque(false);
@@ -253,33 +270,49 @@ public class PrincipalPanel extends JPanel {
         btnGestion.addActionListener(e -> abrirClientes());
         clienteActions.add(btnBuscar);
         clienteActions.add(btnGestion);
-        c.gridy = 3;
-        card.add(clienteActions, c);
+        c.gridy = y++;
+        form.add(clienteActions, c);
 
-        c.gridy = 4;
-        card.add(fieldLabel("Dirección (vacío = retiro)"), c);
-        c.gridy = 5;
+        c.gridy = y++;
+        form.add(fieldLabel("Dirección (vacío = retiro)"), c);
+        c.gridy = y++;
         styleField(txtDireccion);
-        card.add(txtDireccion, c);
+        form.add(txtDireccion, c);
 
-        c.gridy = 6;
-        card.add(fieldLabel("Nota para cocina / cliente"), c);
-        c.gridy = 7;
+        c.gridy = y++;
+        form.add(fieldLabel("Nota para cocina / cliente"), c);
+        c.gridy = y++;
         styleField(txtNotaCliente);
-        card.add(txtNotaCliente, c);
+        form.add(txtNotaCliente, c);
 
-        c.gridy = 8;
-        JLabel tip = new JLabel("<html>Tip: asociá un cliente solo si hace falta.<br>Celular y documento se guardan con la venta.</html>");
+        c.gridy = y++;
+        c.weighty = 1;
+        c.fill = GridBagConstraints.BOTH;
+        JLabel tip = new JLabel("<html>Tip: asociá un cliente solo si hace falta."
+                + "<br>Usá «Ticket repartidor» en el pedido para imprimir la dirección.</html>");
         tip.setFont(UiTheme.SMALL);
         tip.setForeground(UiTheme.MUTED);
-        card.add(tip, c);
+        tip.setBorder(new EmptyBorder(6, 2, 0, 2));
+        form.add(tip, c);
 
+        JScrollPane scroll = new JScrollPane(form);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+
+        card.add(scroll, BorderLayout.CENTER);
         return card;
     }
 
     private JPanel buildOrderColumn() {
-        JPanel card = card("Pedido actual");
+        JPanel card = card("Ventas en curso");
         card.setLayout(new BorderLayout(0, 12));
+
+        tabsBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        tabsBar.setOpaque(false);
+        card.add(tabsBar, BorderLayout.NORTH);
 
         listaUI.setFont(UiTheme.MONO);
         listaUI.setBackground(UiTheme.SURFACE_ALT);
@@ -317,14 +350,17 @@ public class PrincipalPanel extends JPanel {
         buttons.setOpaque(false);
         JButton btnQuitar = secondaryButton("Quitar ítem");
         JButton btnVaciar = secondaryButton("Vaciar");
+        JButton btnPendiente = secondaryButton("Pasar a pendiente");
         JButton btnDelivery = secondaryButton("Ticket repartidor");
         JButton btnProcesar = primaryButton("Cobrar e imprimir");
         btnQuitar.addActionListener(e -> quitarSeleccionado());
         btnVaciar.addActionListener(e -> vaciarPedido());
+        btnPendiente.addActionListener(e -> pasarAPendiente());
         btnDelivery.addActionListener(e -> imprimirRepartidor());
         btnProcesar.addActionListener(e -> procesarOrden());
         buttons.add(btnQuitar);
         buttons.add(btnVaciar);
+        buttons.add(btnPendiente);
         buttons.add(btnDelivery);
         buttons.add(btnProcesar);
 
@@ -365,9 +401,10 @@ public class PrincipalPanel extends JPanel {
         }
         String nota = String.valueOf(comboNota.getSelectedItem());
         Pedido pedido = new Pedido(selected.toString(), precioTxt, nota, cantidad);
-        listaPedidos.add(pedido);
+        itemsActivos().add(pedido);
         listModel.addElement(pedido);
         actualizarTotal();
+        refrescarPestanas();
         spinCantidad.setValue(1);
     }
 
@@ -377,27 +414,28 @@ public class PrincipalPanel extends JPanel {
             JOptionPane.showMessageDialog(this, "Seleccioná un ítem del pedido.");
             return;
         }
-        listaPedidos.remove(index);
+        itemsActivos().remove(index);
         listModel.remove(index);
         actualizarTotal();
+        refrescarPestanas();
     }
 
     private void vaciarPedido() {
-        if (listaPedidos.isEmpty()) {
+        if (itemsActivos().isEmpty()) {
             return;
         }
         int ok = JOptionPane.showConfirmDialog(this, "¿Vaciar el pedido actual?", "Confirmar",
                 JOptionPane.YES_NO_OPTION);
         if (ok == JOptionPane.YES_OPTION) {
-            listaPedidos.clear();
-            listModel.clear();
-            actualizarTotal();
+            itemsActivos().clear();
+            refrescarListaActiva();
+            refrescarPestanas();
         }
     }
 
     private void actualizarTotal() {
         double total = 0;
-        for (Pedido p : listaPedidos) {
+        for (Pedido p : itemsActivos()) {
             total += p.getSubtotal();
         }
         lblTotal.setText("$" + String.format("%.0f", total));
@@ -405,7 +443,7 @@ public class PrincipalPanel extends JPanel {
 
     private double getTotalPedido() {
         double total = 0;
-        for (Pedido p : listaPedidos) {
+        for (Pedido p : itemsActivos()) {
             total += p.getSubtotal();
         }
         return total;
@@ -415,7 +453,7 @@ public class PrincipalPanel extends JPanel {
         if (cobrando) {
             return;
         }
-        if (listaPedidos.isEmpty()) {
+        if (itemsActivos().isEmpty()) {
             JOptionPane.showMessageDialog(this, "Agregá al menos un producto al pedido.");
             return;
         }
@@ -436,7 +474,7 @@ public class PrincipalPanel extends JPanel {
         String direccion = txtDireccion.getText().trim();
         String nota = txtNotaCliente.getText().trim();
         ClienteVenta cliente = getClienteSeleccionado();
-        String ticket = TicketPrinter.buildSaleTicket(listaPedidos, direccion, nota, cliente);
+        String ticket = TicketPrinter.buildSaleTicket(new ArrayList<>(itemsActivos()), direccion, nota, cliente);
         double totalTicket = totalDesdeTextoTicket(ticket);
         if (Math.abs(totalTicket - total) > 0.009) {
             JOptionPane.showMessageDialog(this,
@@ -447,35 +485,360 @@ public class PrincipalPanel extends JPanel {
             return;
         }
 
+        String formaPago = elegirFormaPago();
+        if (formaPago == null) {
+            return;
+        }
+
         cobrando = true;
         try {
             // Guardar venta SIEMPRE antes de imprimir; si falla DB no se da por cobrada.
-            boolean guardado = registrarVenta(total);
+            boolean guardado = registrarVenta(total, formaPago);
             TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
 
             if (!result.printed) {
                 mostrarVistaPrevia("Vista previa del ticket", result.ticketText);
             }
 
-            String msg = (guardado ? "Venta registrada. " : "No se pudo guardar la venta. ")
+            String msg = (guardado
+                    ? ("Venta " + ("TARJETA".equals(formaPago) ? "con tarjeta" : "en efectivo") + " registrada. ")
+                    : "No se pudo guardar la venta. ")
                     + result.message;
             JOptionPane.showMessageDialog(this, msg, "Pedido procesado",
                     guardado ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
 
             if (guardado) {
-                listaPedidos.clear();
-                listModel.clear();
-                actualizarTotal();
                 txtDireccion.setText("");
                 txtNotaCliente.setText("");
                 if (comboCliente.getItemCount() > 0) {
                     comboCliente.setSelectedIndex(0);
                 }
                 onClienteSeleccionado();
+                cerrarVentaCobrada();
             }
         } finally {
             cobrando = false;
         }
+    }
+
+
+
+    private List<Pedido> itemsActivos() {
+        return ventas.get(ventaActiva).getItems();
+    }
+
+    private VentaEnCurso ventaActual() {
+        return ventas.get(ventaActiva);
+    }
+
+    private void guardarContextoActivo() {
+        VentaEnCurso v = ventaActual();
+        v.setDireccion(txtDireccion.getText());
+        v.setNotaCliente(txtNotaCliente.getText());
+        Object sel = comboCliente.getSelectedItem();
+        if (sel instanceof KeyValue) {
+            int id = ((KeyValue) sel).getKey();
+            v.setClienteId(id > 0 ? id : null);
+        } else {
+            v.setClienteId(null);
+        }
+    }
+
+    private void restaurarContextoActivo() {
+        VentaEnCurso v = ventaActual();
+        txtDireccion.setText(v.getDireccion());
+        txtNotaCliente.setText(v.getNotaCliente());
+        Integer cid = v.getClienteId();
+        if (cid == null || cid <= 0) {
+            if (comboCliente.getItemCount() > 0) {
+                comboCliente.setSelectedIndex(0);
+            }
+        } else {
+            for (int i = 0; i < comboCliente.getItemCount(); i++) {
+                KeyValue kv = comboCliente.getItemAt(i);
+                if (kv != null && kv.getKey() == cid) {
+                    comboCliente.setSelectedIndex(i);
+                    break;
+                }
+            }
+        }
+        onClienteSeleccionado();
+    }
+
+    private void refrescarListaActiva() {
+        listModel.clear();
+        for (Pedido p : itemsActivos()) {
+            listModel.addElement(p);
+        }
+        actualizarTotal();
+    }
+
+    private void refrescarPestanas() {
+        if (tabsBar == null) {
+            return;
+        }
+        tabsBar.removeAll();
+        for (int i = 0; i < ventas.size(); i++) {
+            final int idx = i;
+            VentaEnCurso v = ventas.get(i);
+            boolean activa = i == ventaActiva;
+            JButton tab = activa ? primaryButton(v.tabLabel()) : secondaryButton(v.tabLabel());
+            tab.setToolTipText(v.resumenCorto());
+            tab.addActionListener(e -> seleccionarVenta(idx));
+            tabsBar.add(tab);
+            if (ventas.size() > 1) {
+                JButton close = secondaryButton("×");
+                close.setMargin(new Insets(2, 6, 2, 6));
+                close.setToolTipText("Cerrar esta venta");
+                close.addActionListener(e -> cerrarPestaña(idx));
+                tabsBar.add(close);
+            }
+        }
+        JButton btnNueva = secondaryButton("+");
+        btnNueva.setToolTipText("Nueva venta");
+        btnNueva.addActionListener(e -> nuevaVentaVacia());
+        tabsBar.add(Box.createHorizontalStrut(6));
+        tabsBar.add(btnNueva);
+        tabsBar.revalidate();
+        tabsBar.repaint();
+    }
+
+    private void seleccionarVenta(int idx) {
+        if (idx < 0 || idx >= ventas.size() || idx == ventaActiva) {
+            return;
+        }
+        guardarContextoActivo();
+        ventaActiva = idx;
+        restaurarContextoActivo();
+        refrescarListaActiva();
+        refrescarPestanas();
+    }
+
+    private void pasarAPendiente() {
+        if (itemsActivos().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "La venta actual está vacía.");
+            return;
+        }
+        if (ventas.size() >= MAX_VENTAS) {
+            JOptionPane.showMessageDialog(this,
+                    "Máximo " + MAX_VENTAS + " ventas en curso. Cobrálas o cerrá alguna pestaña.");
+            return;
+        }
+        guardarContextoActivo();
+        ventas.add(new VentaEnCurso());
+        ventaActiva = ventas.size() - 1;
+        txtDireccion.setText("");
+        txtNotaCliente.setText("");
+        if (comboCliente.getItemCount() > 0) {
+            comboCliente.setSelectedIndex(0);
+        }
+        onClienteSeleccionado();
+        refrescarListaActiva();
+        refrescarPestanas();
+    }
+
+    private void nuevaVentaVacia() {
+        if (ventas.size() >= MAX_VENTAS) {
+            JOptionPane.showMessageDialog(this, "Máximo " + MAX_VENTAS + " ventas en curso.");
+            return;
+        }
+        if (itemsActivos().isEmpty()
+                && txtDireccion.getText().isBlank()
+                && txtNotaCliente.getText().isBlank()) {
+            refrescarPestanas();
+            return;
+        }
+        guardarContextoActivo();
+        ventas.add(new VentaEnCurso());
+        ventaActiva = ventas.size() - 1;
+        txtDireccion.setText("");
+        txtNotaCliente.setText("");
+        if (comboCliente.getItemCount() > 0) {
+            comboCliente.setSelectedIndex(0);
+        }
+        onClienteSeleccionado();
+        refrescarListaActiva();
+        refrescarPestanas();
+    }
+
+    private void cerrarPestaña(int idx) {
+        if (idx < 0 || idx >= ventas.size()) {
+            return;
+        }
+        if (idx == ventaActiva) {
+            guardarContextoActivo();
+        }
+        VentaEnCurso v = ventas.get(idx);
+        if (!v.isEmpty()) {
+            int ok = JOptionPane.showConfirmDialog(this,
+                    "¿Cerrar y descartar «" + v.tabLabel() + "»?",
+                    "Cerrar venta", JOptionPane.YES_NO_OPTION);
+            if (ok != JOptionPane.YES_OPTION) {
+                return;
+            }
+        }
+        if (ventas.size() == 1) {
+            v.getItems().clear();
+            v.setDireccion("");
+            v.setNotaCliente("");
+            v.setClienteId(null);
+            txtDireccion.setText("");
+            txtNotaCliente.setText("");
+            if (comboCliente.getItemCount() > 0) {
+                comboCliente.setSelectedIndex(0);
+            }
+            onClienteSeleccionado();
+            refrescarListaActiva();
+            refrescarPestanas();
+            return;
+        }
+        ventas.remove(idx);
+        if (ventaActiva >= ventas.size()) {
+            ventaActiva = ventas.size() - 1;
+        } else if (idx < ventaActiva) {
+            ventaActiva--;
+        } else if (idx == ventaActiva) {
+            ventaActiva = Math.min(ventaActiva, ventas.size() - 1);
+        }
+        restaurarContextoActivo();
+        refrescarListaActiva();
+        refrescarPestanas();
+    }
+
+    private void cerrarVentaCobrada() {
+        if (ventas.size() == 1) {
+            itemsActivos().clear();
+            ventaActual().setDireccion("");
+            ventaActual().setNotaCliente("");
+            ventaActual().setClienteId(null);
+            refrescarListaActiva();
+            refrescarPestanas();
+            return;
+        }
+        ventas.remove(ventaActiva);
+        if (ventaActiva >= ventas.size()) {
+            ventaActiva = ventas.size() - 1;
+        }
+        restaurarContextoActivo();
+        refrescarListaActiva();
+        refrescarPestanas();
+    }
+
+    public int countPendientesConItems() {
+        int n = 0;
+        for (VentaEnCurso v : ventas) {
+            if (!v.isEmpty()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    public boolean resolverPendientesParaCierre(Component parent) {
+        while (countPendientesConItems() > 0) {
+            List<VentaEnCurso> pendientes = new ArrayList<>();
+            for (VentaEnCurso v : ventas) {
+                if (!v.isEmpty()) {
+                    pendientes.add(v);
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("Hay ").append(pendientes.size()).append(" venta(s) pendiente(s):\n\n");
+            for (VentaEnCurso v : pendientes) {
+                sb.append("• ").append(v.resumenCorto()).append("\n");
+            }
+            sb.append("\nDebés cobrarlas o eliminarlas antes de cerrar la caja.");
+            Object[] opts = {"Cobrar la primera", "Eliminar todas", "Cancelar cierre"};
+            int sel = JOptionPane.showOptionDialog(parent, sb.toString(), "Ventas pendientes",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, opts, opts[0]);
+            if (sel == 2 || sel == JOptionPane.CLOSED_OPTION) {
+                return false;
+            }
+            if (sel == 1) {
+                ventas.removeIf(v -> !v.isEmpty());
+                if (ventas.isEmpty()) {
+                    ventas.add(new VentaEnCurso());
+                }
+                ventaActiva = 0;
+                restaurarContextoActivo();
+                refrescarListaActiva();
+                refrescarPestanas();
+                return true;
+            }
+            VentaEnCurso primera = pendientes.get(0);
+            int idx = ventas.indexOf(primera);
+            seleccionarVenta(idx);
+            if (!cobrarVentaActivaDesde(parent)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public boolean cobrarVentaActivaDesde(Component parent) {
+        if (itemsActivos().isEmpty()) {
+            return true;
+        }
+        if (!CajaService.hayCajaAbierta()) {
+            JOptionPane.showMessageDialog(parent,
+                    "No podés cobrar sin caja abierta.",
+                    "Caja cerrada", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        String formaPago = elegirFormaPago();
+        if (formaPago == null) {
+            return false;
+        }
+        double total = CajaService.round2(getTotalPedido());
+        if (total <= 0) {
+            JOptionPane.showMessageDialog(parent, "El total del pedido debe ser mayor a 0.");
+            return false;
+        }
+        String direccion = txtDireccion.getText().trim();
+        String nota = txtNotaCliente.getText().trim();
+        ClienteVenta cliente = getClienteSeleccionado();
+        String ticket = TicketPrinter.buildSaleTicket(new ArrayList<>(itemsActivos()), direccion, nota, cliente);
+        boolean guardado = registrarVenta(total, formaPago);
+        TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
+        String msg = (guardado
+                ? ("Venta " + ("TARJETA".equals(formaPago) ? "con tarjeta" : "en efectivo") + " registrada. ")
+                : "No se pudo guardar la venta. ")
+                + result.message;
+        JOptionPane.showMessageDialog(parent, msg, "Pedido procesado",
+                guardado ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+        if (!guardado) {
+            return false;
+        }
+        txtDireccion.setText("");
+        txtNotaCliente.setText("");
+        if (comboCliente.getItemCount() > 0) {
+            comboCliente.setSelectedIndex(0);
+        }
+        onClienteSeleccionado();
+        cerrarVentaCobrada();
+        return true;
+    }
+
+
+    /** @return EFECTIVO, TARJETA o null si canceló. */
+    private String elegirFormaPago() {
+        Object[] opciones = {"Efectivo", "Tarjeta"};
+        int sel = JOptionPane.showOptionDialog(
+                this,
+                "¿Cómo pagó el cliente?",
+                "Forma de pago",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                opciones,
+                opciones[0]);
+        if (sel == 0) {
+            return "EFECTIVO";
+        }
+        if (sel == 1) {
+            return "TARJETA";
+        }
+        return null;
     }
 
     /** Extrae el importe de la línea TOTAL del ticket para validar coherencia. */
@@ -499,10 +862,12 @@ public class PrincipalPanel extends JPanel {
     }
 
     private void imprimirRepartidor() {
-        if (listaPedidos.isEmpty() && txtNotaCliente.getText().isBlank() && txtDireccion.getText().isBlank()) {
-            JOptionPane.showMessageDialog(this, "No hay datos para el ticket de repartidor.");
+        if (itemsActivos().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Agregá productos al pedido antes de imprimir el ticket repartidor.");
             return;
         }
+
+        guardarContextoActivo();
 
         String direccion = txtDireccion.getText().trim();
         if (direccion.isEmpty()) {
@@ -514,21 +879,24 @@ public class PrincipalPanel extends JPanel {
             }
         }
 
-        StringBuilder detalle = new StringBuilder();
-        for (Pedido p : listaPedidos) {
-            detalle.append(p.toTicketLine()).append("\n");
+        // Misma base que el ticket de venta; la nota es opcional.
+        String notaBase = txtNotaCliente.getText().trim();
+        String nota = (String) JOptionPane.showInputDialog(
+                this,
+                "Nota para el ticket repartidor (opcional):",
+                "Ticket repartidor",
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                null,
+                notaBase);
+        if (nota == null) {
+            return; // canceló
         }
-        if (!txtNotaCliente.getText().isBlank()) {
-            detalle.append("NOTA: ").append(txtNotaCliente.getText().trim()).append("\n");
-        }
+        nota = nota.trim();
 
-        String totalTxt = String.format("%.0f", getTotalPedido());
-        if (getTotalPedido() <= 0 && !txtNotaCliente.getText().isBlank()) {
-            // Permite imprimir solo con monto manual en la nota si hace falta.
-            totalTxt = txtNotaCliente.getText().trim();
-        }
-
-        String ticket = TicketPrinter.buildDeliveryTicket(totalTxt, direccion, detalle.toString());
+        ClienteVenta cliente = getClienteSeleccionado();
+        String ticket = TicketPrinter.buildDeliveryTicket(
+                new ArrayList<>(itemsActivos()), direccion, nota, cliente);
         TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
         if (!result.printed) {
             mostrarVistaPrevia("Ticket repartidor", result.ticketText);
@@ -537,17 +905,26 @@ public class PrincipalPanel extends JPanel {
     }
 
     private boolean registrarVenta(double total) {
+        return registrarVenta(total, "EFECTIVO");
+    }
+
+    private boolean registrarVenta(double total, String formaPago) {
         Date ahoraDate = new Date();
         String ahora = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(ahoraDate);
         String dia = new SimpleDateFormat("yyyy-MM-dd").format(ahoraDate);
         ClienteVenta cliente = getClienteSeleccionado();
+        if (formaPago == null || formaPago.isBlank()) {
+            formaPago = "EFECTIVO";
+        } else {
+            formaPago = formaPago.trim().toUpperCase();
+        }
 
         String sqlMeta = "SELECT COALESCE(tipo, 'Otro') AS tipo, COALESCE(costo, 0) AS costo "
                 + "FROM menuPrecios WHERE nombre = ? LIMIT 1";
         String sqlIns = "INSERT INTO venta_detalle "
                 + "(fecha, producto, tipo, cantidad, precio_unit, costo_unit, subtotal, costo_total, "
-                + "cliente_id, cliente_celular, cliente_documento) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "cliente_id, cliente_celular, cliente_documento, forma_pago) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String sqlUpdInf = "UPDATE informes SET total = total + ? WHERE DATE(fecha) = ?";
         String sqlInsInf = "INSERT INTO informes (fecha, fechaActivo, total) VALUES (?, ?, ?)";
 
@@ -571,7 +948,7 @@ public class PrincipalPanel extends JPanel {
 
                 // 2) Detalle línea a línea (misma transacción)
                 double sumaLineas = 0;
-                for (Pedido p : listaPedidos) {
+                for (Pedido p : itemsActivos()) {
                     String tipo = "Otro";
                     double costoUnit = 0;
                     try (PreparedStatement meta = connection.prepareStatement(sqlMeta)) {
@@ -608,6 +985,7 @@ public class PrincipalPanel extends JPanel {
                             ins.setString(10, null);
                             ins.setString(11, null);
                         }
+                        ins.setString(12, formaPago);
                         ins.executeUpdate();
                     }
                 }
@@ -686,13 +1064,17 @@ public class PrincipalPanel extends JPanel {
         ClienteVenta c = getClienteSeleccionado();
         if (c == null) {
             lblClienteInfo.setText("Sin cliente asociado a esta venta");
+            guardarContextoActivo();
             return;
         }
-        lblClienteInfo.setText("Cel: " + c.celular + "  ·  Doc: " + c.documento
-                + (c.nombre.isBlank() ? "" : "  ·  " + c.nombre));
+        String quien = c.nombre.isBlank() ? ("#" + c.id) : c.nombre;
+        lblClienteInfo.setText("Asociado a esta venta: " + quien
+                + "  ·  Cel: " + c.celular + "  ·  Doc: " + c.documento);
         if (txtDireccion.getText().isBlank() && c.direccion != null && !c.direccion.isBlank()) {
             txtDireccion.setText(c.direccion);
         }
+        // Persistir cliente/dirección en la pestaña activa (ventas pendientes).
+        guardarContextoActivo();
     }
 
     private ClienteVenta getClienteSeleccionado() {
@@ -808,7 +1190,7 @@ public class PrincipalPanel extends JPanel {
     private void abrirCaja() {
         Window w = SwingUtilities.getWindowAncestor(this);
         JFrame frame = (w instanceof JFrame) ? (JFrame) w : null;
-        CajaDialog dialog = new CajaDialog(frame);
+        CajaDialog dialog = new CajaDialog(frame, this);
         dialog.setVisible(true);
     }
 
@@ -900,14 +1282,17 @@ public class PrincipalPanel extends JPanel {
     private static JPanel card(String title) {
         JPanel p = new JPanel();
         p.setBackground(UiTheme.SURFACE);
+        // Top inset generoso: el TitledBorder pinta el título sobre el contenido
+        // y con tipografía HEADING un padding chico lo solapa (cliente/delivery).
         p.setBorder(BorderFactory.createCompoundBorder(
                 new javax.swing.border.MatteBorder(0, 3, 0, 0, UiTheme.ACCENT),
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(UiTheme.BORDER, 1),
                         BorderFactory.createTitledBorder(
-                                BorderFactory.createEmptyBorder(12, 14, 14, 14),
+                                BorderFactory.createEmptyBorder(18, 14, 14, 14),
                                 title,
-                                0, 0,
+                                javax.swing.border.TitledBorder.LEFT,
+                                javax.swing.border.TitledBorder.TOP,
                                 UiTheme.HEADING,
                                 UiTheme.INK
                         )

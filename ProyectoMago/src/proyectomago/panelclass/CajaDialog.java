@@ -43,9 +43,15 @@ public class CajaDialog extends JDialog {
     private Integer cajaIdAbierta;
     private double montoApertura;
     private String fechaApertura;
+    private final PrincipalPanel pos;
 
     public CajaDialog(JFrame owner) {
+        this(owner, null);
+    }
+
+    public CajaDialog(JFrame owner, PrincipalPanel pos) {
         super(owner, "Caja del día", true);
+        this.pos = pos;
         setSize(720, 520);
         setLocationRelativeTo(owner);
         getContentPane().setBackground(UiTheme.BG);
@@ -210,14 +216,16 @@ public class CajaDialog extends JDialog {
     private void actualizarResumen() {
         double entradas = CajaService.sumMovimientos(cajaIdAbierta, "ENTRADA");
         double salidas = CajaService.sumMovimientos(cajaIdAbierta, "SALIDA");
-        double ventas = CajaService.sumVentasDesde(fechaApertura);
-        double esperado = CajaService.round2(montoApertura + ventas + entradas - salidas);
+        double ventasEfectivo = CajaService.sumVentasPorFormaDesde(fechaApertura, "EFECTIVO");
+        double ventasTarjeta = CajaService.sumVentasPorFormaDesde(fechaApertura, "TARJETA");
+        double esperado = CajaService.round2(montoApertura + ventasEfectivo + entradas - salidas);
 
         lblEstado.setText("Caja abierta · #" + cajaIdAbierta);
         lblEstado.setForeground(UiTheme.SUCCESS);
         lblResumen.setText(String.format(
-                "Apertura $%.0f  ·  Ventas $%.0f  ·  Entradas $%.0f  ·  Salidas $%.0f  ·  Esperado en caja $%.0f",
-                montoApertura, ventas, entradas, salidas, esperado));
+                "<html>Apertura $%.0f · Efectivo $%.0f · Tarjeta $%.0f · Entradas $%.0f · Salidas $%.0f<br>"
+                        + "<b>Esperado en efectivo $%.0f</b> (tarjeta no suma al arqueo)</html>",
+                montoApertura, ventasEfectivo, ventasTarjeta, entradas, salidas, esperado));
     }
 
     private void abrirCaja() {
@@ -258,19 +266,34 @@ public class CajaDialog extends JDialog {
             return;
         }
 
+        if (pos != null && pos.countPendientesConItems() > 0) {
+            boolean ok = pos.resolverPendientesParaCierre(this);
+            if (!ok) {
+                if (pos.countPendientesConItems() > 0) {
+                    JOptionPane.showMessageDialog(this,
+                            "Quedan ventas pendientes. Cerrá esta ventana, cobralas o eliminalas, y volvé a cerrar caja.");
+                    dispose();
+                }
+                return;
+            }
+        }
+
         double entradas = CajaService.sumMovimientos(cajaIdAbierta, "ENTRADA");
         double salidas = CajaService.sumMovimientos(cajaIdAbierta, "SALIDA");
-        double ventas = CajaService.sumVentasDesde(fechaApertura);
-        double esperado = CajaService.round2(montoApertura + ventas + entradas - salidas);
+        double ventasEfectivo = CajaService.sumVentasPorFormaDesde(fechaApertura, "EFECTIVO");
+        double ventasTarjeta = CajaService.sumVentasPorFormaDesde(fechaApertura, "TARJETA");
+        double esperado = CajaService.round2(montoApertura + ventasEfectivo + entradas - salidas);
 
         String contadoTxt = JOptionPane.showInputDialog(this,
                 "Resumen del turno\n"
                         + "Apertura: $" + String.format("%.0f", montoApertura) + "\n"
-                        + "Ventas: $" + String.format("%.0f", ventas) + "\n"
+                        + "Ventas efectivo: $" + String.format("%.0f", ventasEfectivo) + "\n"
+                        + "Ventas tarjeta: $" + String.format("%.0f", ventasTarjeta)
+                        + " (no suman al arqueo)\n"
                         + "Entradas: $" + String.format("%.0f", entradas) + "\n"
                         + "Salidas: $" + String.format("%.0f", salidas) + "\n"
                         + "────────────────\n"
-                        + "Esperado en caja: $" + String.format("%.0f", esperado)
+                        + "Esperado en efectivo: $" + String.format("%.0f", esperado)
                         + "\n\n¿Cuánto contaste en efectivo?",
                 String.format("%.0f", esperado));
         if (contadoTxt == null) {
@@ -316,10 +339,12 @@ public class CajaDialog extends JDialog {
                 return;
             }
 
-            String msg = "Caja cerrada.\n"
-                    + "Esperado: $" + String.format("%.0f", esperado) + "\n"
-                    + "Contado: $" + String.format("%.0f", contado) + "\n"
-                    + "Diferencia: $" + String.format("%.0f", diferencia);
+            String msg = "Caja cerrada.\n\n"
+                    + "Efectivo esperado: $" + String.format("%.0f", esperado) + "\n"
+                    + "Efectivo contado: $" + String.format("%.0f", contado) + "\n"
+                    + "Diferencia efectivo: $" + String.format("%.0f", diferencia) + "\n"
+                    + "Ventas con tarjeta: $" + String.format("%.0f",
+                            CajaService.sumVentasPorFormaDesde(fechaApertura, "TARJETA"));
             JOptionPane.showMessageDialog(this, msg, "Cierre de caja", JOptionPane.INFORMATION_MESSAGE);
             refrescar();
         } catch (SQLException ex) {

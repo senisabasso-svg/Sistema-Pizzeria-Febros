@@ -69,6 +69,49 @@ public final class TicketPrinter {
 
     public static String buildSaleTicket(List<Pedido> pedidos, String direccion, String notaCliente,
                                         String clienteNombre, String celular, String documento) {
+        return buildTicket(pedidos, direccion, notaCliente, clienteNombre, celular, documento, false);
+    }
+
+    /**
+     * Ticket repartidor: mismo estilo que la venta (ítems, cliente, total),
+     * con encabezado de repartidor y nota opcional.
+     */
+    public static String buildDeliveryTicket(List<Pedido> pedidos, String direccion, String nota,
+                                            PrincipalPanel.ClienteVenta cliente) {
+        if (cliente == null) {
+            return buildTicket(pedidos, direccion, nota, null, null, null, true);
+        }
+        return buildTicket(pedidos, direccion, nota,
+                cliente.nombre, cliente.celular, cliente.documento, true);
+    }
+
+    /** @deprecated preferir {@link #buildDeliveryTicket(List, String, String, PrincipalPanel.ClienteVenta)} */
+    public static String buildDeliveryTicket(String totalTexto, String direccion, String detallePedido) {
+        String nombre = getLocalName();
+        StringBuilder sb = new StringBuilder();
+        sb.append(center(nombre)).append("\n");
+        sb.append(center("TICKET REPARTIDOR")).append("\n");
+        sb.append("\n");
+        if (direccion != null && !direccion.isBlank()) {
+            sb.append("Dir: ").append(fit(direccion.trim(), W - 5)).append("\n");
+        } else {
+            sb.append("Dir: RETIRO EN LOCAL\n");
+        }
+        if (detallePedido != null && !detallePedido.isBlank()) {
+            sb.append("\n").append(detallePedido.trim()).append("\n");
+        }
+        sb.append("\n");
+        sb.append(dashed()).append("\n");
+        sb.append(String.format("TOTAL $:%" + (W - 9) + "s", totalTexto == null ? "0" : totalTexto)).append("\n");
+        sb.append("\n");
+        sb.append(FEBROS_FOOTER_TEXT).append("\n");
+        sb.append("\n");
+        return sb.toString();
+    }
+
+    private static String buildTicket(List<Pedido> pedidos, String direccion, String notaCliente,
+                                     String clienteNombre, String celular, String documento,
+                                     boolean repartidor) {
         String nombre = getLocalName();
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
         String fecha = String.format("%02d-%02d-%04d",
@@ -78,11 +121,13 @@ public final class TicketPrinter {
 
         /*
          * Layout pensado para térmica 80 mm (~42 caracteres):
-         * nombre pegado al logo → meta → tabla con columnas equilibradas → total con peso → gracias.
-         * (El pie largo / promo se hace en un paso siguiente.)
+         * nombre → (opcional REPARTIDOR) → meta/cliente → tabla → total → gracias.
          */
         StringBuilder sb = new StringBuilder();
         sb.append(center(nombre)).append("\n");
+        if (repartidor) {
+            sb.append(center("TICKET REPARTIDOR")).append("\n");
+        }
         sb.append("\n");
         sb.append("Fecha: ").append(fecha).append("\n");
         sb.append("Hora:  ").append(hora).append("\n");
@@ -97,6 +142,8 @@ public final class TicketPrinter {
         }
         if (direccion != null && !direccion.isBlank()) {
             sb.append("Dir: ").append(fit(direccion.trim(), W - 5)).append("\n");
+        } else if (repartidor) {
+            sb.append("Dir: RETIRO EN LOCAL\n");
         }
         if (notaCliente != null && !notaCliente.isBlank()) {
             sb.append("Nota: ").append(fit(notaCliente.trim(), W - 6)).append("\n");
@@ -115,30 +162,14 @@ public final class TicketPrinter {
         sb.append(dashed()).append("\n");
         sb.append(totalLine(total)).append("\n");
         sb.append("\n");
-        sb.append(center("Muchas gracias por su visita")).append("\n");
+        if (repartidor) {
+            sb.append(center("Entrega a domicilio")).append("\n");
+        } else {
+            sb.append(center("Muchas gracias por su visita")).append("\n");
+        }
         sb.append("\n");
         sb.append(FEBROS_FOOTER_TEXT).append("\n");
         sb.append("\n");
-        return sb.toString();
-    }
-
-    public static String buildDeliveryTicket(String totalTexto, String direccion, String detallePedido) {
-        String nombre = getLocalName();
-        StringBuilder sb = new StringBuilder();
-        sb.append("--------------------------------\n");
-        sb.append(center(nombre)).append("\n");
-        sb.append(center("TICKET REPARTIDOR")).append("\n");
-        sb.append("--------------------------------\n");
-        if (direccion != null && !direccion.isBlank()) {
-            sb.append("DIRECCION:\n").append(direccion.trim()).append("\n\n");
-        } else {
-            sb.append("RETIRO EN LOCAL\n\n");
-        }
-        if (detallePedido != null && !detallePedido.isBlank()) {
-            sb.append(detallePedido).append("\n");
-        }
-        sb.append("TOTAL: $").append(totalTexto).append("\n");
-        sb.append("--------------------------------\n\n\n");
         return sb.toString();
     }
 

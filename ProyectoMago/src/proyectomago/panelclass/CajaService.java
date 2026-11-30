@@ -84,14 +84,46 @@ public final class CajaService {
         }
     }
 
+
+    /**
+     * Ventas del turno por forma de pago.
+     * Legacy sin forma_pago cuenta como EFECTIVO.
+     */
+    public static double sumVentasPorFormaDesde(String fechaApertura, String forma) {
+        if (fechaApertura == null || fechaApertura.isBlank()) {
+            return 0;
+        }
+        String sql;
+        if ("EFECTIVO".equalsIgnoreCase(forma)) {
+            sql = "SELECT COALESCE(SUM(subtotal), 0) FROM venta_detalle WHERE fecha >= ? "
+                    + "AND (forma_pago IS NULL OR trim(forma_pago) = '' OR upper(forma_pago) = 'EFECTIVO')";
+        } else {
+            sql = "SELECT COALESCE(SUM(subtotal), 0) FROM venta_detalle WHERE fecha >= ? "
+                    + "AND upper(forma_pago) = ?";
+        }
+        try (Connection connection = new conection().getConnection();
+             PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, fechaApertura);
+            if (!"EFECTIVO".equalsIgnoreCase(forma)) {
+                ps.setString(2, forma.toUpperCase());
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getDouble(1) : 0;
+            }
+        } catch (SQLException e) {
+            return 0;
+        }
+    }
+
     public static double esperadoEnCaja(CajaAbierta caja) {
         if (caja == null) {
             return 0;
         }
-        double ventas = sumVentasDesde(caja.fechaApertura);
+        // Arqueo de efectivo: tarjeta no suma al esperado en caja.
+        double ventasEfectivo = sumVentasPorFormaDesde(caja.fechaApertura, "EFECTIVO");
         double entradas = sumMovimientos(caja.id, "ENTRADA");
         double salidas = sumMovimientos(caja.id, "SALIDA");
-        return round2(caja.montoApertura + ventas + entradas - salidas);
+        return round2(caja.montoApertura + ventasEfectivo + entradas - salidas);
     }
 
     public static double round2(double v) {
