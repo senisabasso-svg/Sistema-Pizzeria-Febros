@@ -119,7 +119,7 @@ public final class CajaService {
         if (caja == null) {
             return 0;
         }
-        // Arqueo de efectivo: tarjeta no suma al esperado en caja.
+        // Arqueo de efectivo: tarjeta/transferencia no suman al esperado en caja.
         double ventasEfectivo = sumVentasPorFormaDesde(caja.fechaApertura, "EFECTIVO");
         double entradas = sumMovimientos(caja.id, "ENTRADA");
         double salidas = sumMovimientos(caja.id, "SALIDA");

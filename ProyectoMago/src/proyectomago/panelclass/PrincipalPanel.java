@@ -501,7 +501,7 @@ public class PrincipalPanel extends JPanel {
             }
 
             String msg = (guardado
-                    ? ("Venta " + ("TARJETA".equals(formaPago) ? "con tarjeta" : "en efectivo") + " registrada. ")
+                    ? ("Venta " + etiquetaFormaPago(formaPago) + " registrada. ")
                     : "No se pudo guardar la venta. ")
                     + result.message;
             JOptionPane.showMessageDialog(this, msg, "Pedido procesado",
@@ -801,7 +801,7 @@ public class PrincipalPanel extends JPanel {
         boolean guardado = registrarVenta(total, formaPago);
         TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
         String msg = (guardado
-                ? ("Venta " + ("TARJETA".equals(formaPago) ? "con tarjeta" : "en efectivo") + " registrada. ")
+                ? ("Venta " + etiquetaFormaPago(formaPago) + " registrada. ")
                 : "No se pudo guardar la venta. ")
                 + result.message;
         JOptionPane.showMessageDialog(parent, msg, "Pedido procesado",
@@ -820,9 +820,9 @@ public class PrincipalPanel extends JPanel {
     }
 
 
-    /** @return EFECTIVO, TARJETA o null si canceló. */
+    /** @return EFECTIVO, TARJETA, TRANSFERENCIA o null si canceló. */
     private String elegirFormaPago() {
-        Object[] opciones = {"Efectivo", "Tarjeta"};
+        Object[] opciones = {"Efectivo", "Tarjeta", "Transferencia"};
         int sel = JOptionPane.showOptionDialog(
                 this,
                 "¿Cómo pagó el cliente?",
@@ -838,7 +838,20 @@ public class PrincipalPanel extends JPanel {
         if (sel == 1) {
             return "TARJETA";
         }
+        if (sel == 2) {
+            return "TRANSFERENCIA";
+        }
         return null;
+    }
+
+    private static String etiquetaFormaPago(String formaPago) {
+        if ("TARJETA".equals(formaPago)) {
+            return "con tarjeta";
+        }
+        if ("TRANSFERENCIA".equals(formaPago)) {
+            return "por transferencia";
+        }
+        return "en efectivo";
     }
 
     /** Extrae el importe de la línea TOTAL del ticket para validar coherencia. */

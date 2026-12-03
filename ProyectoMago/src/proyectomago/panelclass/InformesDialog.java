@@ -60,6 +60,7 @@ public class InformesDialog extends JDialog {
     private final JLabel kpiVentas = new JLabel("$0");
     private final JLabel kpiEfectivo = new JLabel("$0");
     private final JLabel kpiTarjeta = new JLabel("$0");
+    private final JLabel kpiTransferencia = new JLabel("$0");
     private final JLabel kpiCosto = new JLabel("$0");
     private final JLabel kpiGanancia = new JLabel("$0");
     private final JLabel kpiMargen = new JLabel("0%");
@@ -97,7 +98,7 @@ public class InformesDialog extends JDialog {
         spinHasta.setEditor(new JSpinner.DateEditor(spinHasta, "dd/MM/yyyy"));
 
         model = new DefaultTableModel(
-                new Object[]{"Fecha", "Ventas", "Efectivo", "Tarjeta", "Costo", "Ganancia", "Margen"}, 0) {
+                new Object[]{"Fecha", "Ventas", "Efectivo", "Tarjeta", "Transf.", "Costo", "Ganancia", "Margen"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -225,11 +226,12 @@ public class InformesDialog extends JDialog {
     }
 
     private JPanel buildKpis() {
-        JPanel row = new JPanel(new GridLayout(1, 6, 10, 0));
+        JPanel row = new JPanel(new GridLayout(1, 7, 8, 0));
         row.setOpaque(false);
         row.add(kpiCard("Ventas", kpiVentas, UiTheme.INK));
         row.add(kpiCard("Efectivo", kpiEfectivo, UiTheme.INK));
         row.add(kpiCard("Tarjeta", kpiTarjeta, UiTheme.ACCENT));
+        row.add(kpiCard("Transf.", kpiTransferencia, UiTheme.ACCENT));
         row.add(kpiCard("Costo", kpiCosto, UiTheme.MUTED));
         row.add(kpiCard("Ganancia", kpiGanancia, UiTheme.SUCCESS));
         row.add(kpiCard("Margen", kpiMargen, UiTheme.ACCENT));
@@ -365,8 +367,10 @@ public class InformesDialog extends JDialog {
                 + "SUM(subtotal) AS ventas, SUM(costo_total) AS costo, "
                 + "SUM(CASE WHEN upper(COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO')) = 'TARJETA' "
                 + "THEN subtotal ELSE 0 END) AS tarjeta, "
-                + "SUM(CASE WHEN upper(COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO')) <> 'TARJETA' "
-                + "THEN subtotal ELSE 0 END) AS efectivo "
+                + "SUM(CASE WHEN upper(COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO')) = 'TRANSFERENCIA' "
+                + "THEN subtotal ELSE 0 END) AS transferencia, "
+                + "SUM(CASE WHEN upper(COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO')) "
+                + "NOT IN ('TARJETA', 'TRANSFERENCIA') THEN subtotal ELSE 0 END) AS efectivo "
                 + "FROM venta_detalle "
                 + "WHERE DATE(fecha) >= ? AND DATE(fecha) <= ? "
                 + (filtrarTipo ? "AND tipo = ? " : "")
@@ -392,11 +396,13 @@ public class InformesDialog extends JDialog {
                     double costo = rs.getDouble("costo");
                     double efectivo = rs.getDouble("efectivo");
                     double tarjeta = rs.getDouble("tarjeta");
-                    double[] acc = porDia.computeIfAbsent(dia, k -> new double[4]);
+                    double transferencia = rs.getDouble("transferencia");
+                    double[] acc = porDia.computeIfAbsent(dia, k -> new double[5]);
                     acc[0] += ventas;
                     acc[1] += costo;
                     acc[2] += efectivo;
                     acc[3] += tarjeta;
+                    acc[4] += transferencia;
                     porTipo.merge(tipo, ventas, Double::sum);
                 }
             }
@@ -422,7 +428,7 @@ public class InformesDialog extends JDialog {
                             dia = raw != null && raw.length() >= 10 ? raw.substring(0, 10) : raw;
                         }
                         double total = rs.getDouble("total");
-                        double[] acc = porDia.computeIfAbsent(dia, k -> new double[4]);
+                        double[] acc = porDia.computeIfAbsent(dia, k -> new double[5]);
                         acc[0] += total;
                         acc[2] += total; // sin detalle: se asume efectivo
                     }
@@ -450,6 +456,7 @@ public class InformesDialog extends JDialog {
             double costo = v[1];
             double efectivo = v.length > 2 ? v[2] : ventas;
             double tarjeta = v.length > 3 ? v[3] : 0;
+            double transferencia = v.length > 4 ? v[4] : 0;
             double ganancia = ventas - costo;
             if (gananciaMin != null && ganancia < gananciaMin) {
                 continue;
@@ -461,6 +468,7 @@ public class InformesDialog extends JDialog {
                 "$" + money(ventas),
                 "$" + money(efectivo),
                 "$" + money(tarjeta),
+                "$" + money(transferencia),
                 "$" + money(costo),
                 "$" + money(ganancia),
                 Math.round(margen) + "%"
@@ -480,6 +488,7 @@ public class InformesDialog extends JDialog {
         kpiVentas.setText("$" + money(sumVentas));
         kpiEfectivo.setText("$" + money(pagos[0]));
         kpiTarjeta.setText("$" + money(pagos[1]));
+        kpiTransferencia.setText("$" + money(pagos[2]));
         kpiCosto.setText("$" + money(sumCosto));
         kpiGanancia.setText("$" + money(lastGanancia));
         kpiGanancia.setForeground(lastGanancia >= 0 ? UiTheme.SUCCESS : UiTheme.ACCENT);
@@ -542,8 +551,9 @@ public class InformesDialog extends JDialog {
                     .append(model.getValueAt(i, 1))
                     .append(" efe ").append(model.getValueAt(i, 2))
                     .append(" tar ").append(model.getValueAt(i, 3))
-                    .append("  gan ").append(model.getValueAt(i, 5)).append("  ")
-                    .append(model.getValueAt(i, 6)).append("\n");
+                    .append(" trf ").append(model.getValueAt(i, 4))
+                    .append("  gan ").append(model.getValueAt(i, 6)).append("  ")
+                    .append(model.getValueAt(i, 7)).append("\n");
         }
 
         JTextArea area = new JTextArea(sb.toString(), 18, 40);
@@ -561,6 +571,7 @@ public class InformesDialog extends JDialog {
     private double[] sumarPorFormaPago(LocalDate desde, LocalDate hasta, String tipoFiltro) {
         double efectivo = 0;
         double tarjeta = 0;
+        double transferencia = 0;
         String sql = "SELECT COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO') AS forma_pago, "
                 + "SUM(subtotal) AS total FROM venta_detalle "
                 + "WHERE DATE(fecha) >= ? AND DATE(fecha) <= ? "
@@ -579,6 +590,8 @@ public class InformesDialog extends JDialog {
                     double total = rs.getDouble("total");
                     if ("TARJETA".equalsIgnoreCase(forma)) {
                         tarjeta += total;
+                    } else if ("TRANSFERENCIA".equalsIgnoreCase(forma)) {
+                        transferencia += total;
                     } else {
                         efectivo += total;
                     }
@@ -587,7 +600,7 @@ public class InformesDialog extends JDialog {
         } catch (SQLException e) {
             // ignore
         }
-        return new double[]{efectivo, tarjeta};
+        return new double[]{efectivo, tarjeta, transferencia};
     }
 
     private void abrirDetalleDia(String diaSql) {
@@ -603,6 +616,7 @@ public class InformesDialog extends JDialog {
         };
         double totEfe = 0;
         double totTar = 0;
+        double totTrf = 0;
         String sql = "SELECT fecha, producto, COALESCE(tipo,'Otro') AS tipo, cantidad, subtotal, "
                 + "COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO') AS forma_pago "
                 + "FROM venta_detalle WHERE DATE(fecha) = ? ORDER BY fecha, id";
@@ -617,6 +631,8 @@ public class InformesDialog extends JDialog {
                     double sub = rs.getDouble("subtotal");
                     if ("TARJETA".equalsIgnoreCase(pago)) {
                         totTar += sub;
+                    } else if ("TRANSFERENCIA".equalsIgnoreCase(pago)) {
+                        totTrf += sub;
                     } else {
                         totEfe += sub;
                     }
@@ -626,7 +642,7 @@ public class InformesDialog extends JDialog {
                         rs.getString("tipo"),
                         rs.getInt("cantidad"),
                         "$" + money(sub),
-                        pago
+                        etiquetaPago(pago)
                     });
                 }
             }
@@ -644,9 +660,10 @@ public class InformesDialog extends JDialog {
         ((JPanel) dlg.getContentPane()).setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
         JLabel resumen = new JLabel(String.format(
-                "<html><b>Total:</b> $%.0f &nbsp;&nbsp; <b>Efectivo:</b> $%.0f &nbsp;&nbsp; <b>Tarjeta:</b> $%.0f"
+                "<html><b>Total:</b> $%.0f &nbsp;&nbsp; <b>Efectivo:</b> $%.0f &nbsp;&nbsp; "
+                        + "<b>Tarjeta:</b> $%.0f &nbsp;&nbsp; <b>Transf.:</b> $%.0f"
                         + "<br><span style='color:gray'>Detalle de ítems vendidos ese día</span></html>",
-                totEfe + totTar, totEfe, totTar));
+                totEfe + totTar + totTrf, totEfe, totTar, totTrf));
         resumen.setFont(UiTheme.BODY);
         resumen.setForeground(UiTheme.INK);
 
@@ -673,6 +690,16 @@ public class InformesDialog extends JDialog {
             return null;
         }
         return diaSql.substring(0, Math.min(10, diaSql.length()));
+    }
+
+    private static String etiquetaPago(String forma) {
+        if ("TARJETA".equalsIgnoreCase(forma)) {
+            return "Tarjeta";
+        }
+        if ("TRANSFERENCIA".equalsIgnoreCase(forma)) {
+            return "Transferencia";
+        }
+        return "Efectivo";
     }
 
     private static String money(double n) {
@@ -708,7 +735,7 @@ public class InformesDialog extends JDialog {
         header.setForeground(UiTheme.INK);
         DefaultTableCellRenderer right = new DefaultTableCellRenderer();
         right.setHorizontalAlignment(JLabel.RIGHT);
-        int last = Math.min(6, table.getColumnModel().getColumnCount() - 1);
+        int last = table.getColumnModel().getColumnCount() - 1;
         for (int col = 1; col <= last; col++) {
             table.getColumnModel().getColumn(col).setCellRenderer(right);
         }

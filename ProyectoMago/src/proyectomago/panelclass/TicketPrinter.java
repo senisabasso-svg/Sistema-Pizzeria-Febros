@@ -173,6 +173,62 @@ public final class TicketPrinter {
         return sb.toString();
     }
 
+    /** Ticket de cierre de caja (arqueo del turno). */
+    public static String buildCierreCajaTicket(Integer cajaId,
+                                              String fechaApertura,
+                                              String fechaCierre,
+                                              double montoApertura,
+                                              double ventasEfectivo,
+                                              double ventasTarjeta,
+                                              double ventasTransferencia,
+                                              double entradas,
+                                              double salidas,
+                                              double esperado,
+                                              double contado,
+                                              double diferencia) {
+        String nombre = getLocalName();
+        StringBuilder sb = new StringBuilder();
+        sb.append(center(nombre)).append("\n");
+        sb.append(center("CIERRE DE CAJA")).append("\n");
+        sb.append("\n");
+        if (cajaId != null) {
+            sb.append("Caja #: ").append(cajaId).append("\n");
+        }
+        if (fechaApertura != null && !fechaApertura.isBlank()) {
+            sb.append("Apertura: ").append(fit(fechaApertura.trim(), W - 10)).append("\n");
+        }
+        if (fechaCierre != null && !fechaCierre.isBlank()) {
+            sb.append("Cierre:   ").append(fit(fechaCierre.trim(), W - 10)).append("\n");
+        }
+        sb.append("\n");
+        sb.append(dashed()).append("\n");
+        sb.append(String.format("Apertura efectivo:%" + (W - 18) + "s",
+                "$" + String.format("%.0f", montoApertura))).append("\n");
+        sb.append(String.format("Ventas efectivo:%" + (W - 16) + "s",
+                "$" + String.format("%.0f", ventasEfectivo))).append("\n");
+        sb.append(String.format("Ventas tarjeta:%" + (W - 15) + "s",
+                "$" + String.format("%.0f", ventasTarjeta))).append("\n");
+        sb.append(String.format("Ventas transf.:%" + (W - 15) + "s",
+                "$" + String.format("%.0f", ventasTransferencia))).append("\n");
+        sb.append(String.format("Entradas:%" + (W - 9) + "s",
+                "$" + String.format("%.0f", entradas))).append("\n");
+        sb.append(String.format("Salidas:%" + (W - 8) + "s",
+                "$" + String.format("%.0f", salidas))).append("\n");
+        sb.append(dashed()).append("\n");
+        sb.append(String.format("Esperado efectivo:%" + (W - 18) + "s",
+                "$" + String.format("%.0f", esperado))).append("\n");
+        sb.append(String.format("Contado efectivo:%" + (W - 17) + "s",
+                "$" + String.format("%.0f", contado))).append("\n");
+        sb.append(String.format("Diferencia:%" + (W - 11) + "s",
+                "$" + String.format("%.0f", diferencia))).append("\n");
+        sb.append("\n");
+        sb.append(center("Fin del turno")).append("\n");
+        sb.append("\n");
+        sb.append(FEBROS_FOOTER_TEXT).append("\n");
+        sb.append("\n");
+        return sb.toString();
+    }
+
     public static PrintResult printCopies(String ticketBody, int copies) {
         try {
             PrintService printer = ComercioConfig.get().resolvePrinter();

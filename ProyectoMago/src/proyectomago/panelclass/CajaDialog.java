@@ -218,14 +218,15 @@ public class CajaDialog extends JDialog {
         double salidas = CajaService.sumMovimientos(cajaIdAbierta, "SALIDA");
         double ventasEfectivo = CajaService.sumVentasPorFormaDesde(fechaApertura, "EFECTIVO");
         double ventasTarjeta = CajaService.sumVentasPorFormaDesde(fechaApertura, "TARJETA");
+        double ventasTransferencia = CajaService.sumVentasPorFormaDesde(fechaApertura, "TRANSFERENCIA");
         double esperado = CajaService.round2(montoApertura + ventasEfectivo + entradas - salidas);
 
         lblEstado.setText("Caja abierta · #" + cajaIdAbierta);
         lblEstado.setForeground(UiTheme.SUCCESS);
         lblResumen.setText(String.format(
-                "<html>Apertura $%.0f · Efectivo $%.0f · Tarjeta $%.0f · Entradas $%.0f · Salidas $%.0f<br>"
-                        + "<b>Esperado en efectivo $%.0f</b> (tarjeta no suma al arqueo)</html>",
-                montoApertura, ventasEfectivo, ventasTarjeta, entradas, salidas, esperado));
+                "<html>Apertura $%.0f · Efectivo $%.0f · Tarjeta $%.0f · Transf. $%.0f · Entradas $%.0f · Salidas $%.0f<br>"
+                        + "<b>Esperado en efectivo $%.0f</b> (tarjeta/transf. no suman al arqueo)</html>",
+                montoApertura, ventasEfectivo, ventasTarjeta, ventasTransferencia, entradas, salidas, esperado));
     }
 
     private void abrirCaja() {
@@ -282,14 +283,16 @@ public class CajaDialog extends JDialog {
         double salidas = CajaService.sumMovimientos(cajaIdAbierta, "SALIDA");
         double ventasEfectivo = CajaService.sumVentasPorFormaDesde(fechaApertura, "EFECTIVO");
         double ventasTarjeta = CajaService.sumVentasPorFormaDesde(fechaApertura, "TARJETA");
+        double ventasTransferencia = CajaService.sumVentasPorFormaDesde(fechaApertura, "TRANSFERENCIA");
         double esperado = CajaService.round2(montoApertura + ventasEfectivo + entradas - salidas);
 
         String contadoTxt = JOptionPane.showInputDialog(this,
                 "Resumen del turno\n"
                         + "Apertura: $" + String.format("%.0f", montoApertura) + "\n"
                         + "Ventas efectivo: $" + String.format("%.0f", ventasEfectivo) + "\n"
-                        + "Ventas tarjeta: $" + String.format("%.0f", ventasTarjeta)
-                        + " (no suman al arqueo)\n"
+                        + "Ventas tarjeta: $" + String.format("%.0f", ventasTarjeta) + "\n"
+                        + "Ventas transferencia: $" + String.format("%.0f", ventasTransferencia)
+                        + "\n(tarjeta/transf. no suman al arqueo)\n"
                         + "Entradas: $" + String.format("%.0f", entradas) + "\n"
                         + "Salidas: $" + String.format("%.0f", salidas) + "\n"
                         + "────────────────\n"
@@ -322,6 +325,8 @@ public class CajaDialog extends JDialog {
             }
         }
 
+        Integer cajaIdCerrada = cajaIdAbierta;
+        String fechaAperturaTurno = fechaApertura;
         String ahora = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
         String sql = "UPDATE cajas SET fecha_cierre = ?, monto_esperado = ?, monto_contado = ?, "
                 + "diferencia = ?, estado = 'CERRADA' WHERE id = ? AND estado = 'ABIERTA'";
@@ -343,9 +348,40 @@ public class CajaDialog extends JDialog {
                     + "Efectivo esperado: $" + String.format("%.0f", esperado) + "\n"
                     + "Efectivo contado: $" + String.format("%.0f", contado) + "\n"
                     + "Diferencia efectivo: $" + String.format("%.0f", diferencia) + "\n"
-                    + "Ventas con tarjeta: $" + String.format("%.0f",
-                            CajaService.sumVentasPorFormaDesde(fechaApertura, "TARJETA"));
+                    + "Ventas con tarjeta: $" + String.format("%.0f", ventasTarjeta) + "\n"
+                    + "Ventas por transferencia: $" + String.format("%.0f", ventasTransferencia);
             JOptionPane.showMessageDialog(this, msg, "Cierre de caja", JOptionPane.INFORMATION_MESSAGE);
+
+            int imprimir = JOptionPane.showConfirmDialog(this,
+                    "¿Querés imprimir el ticket de cierre de caja?",
+                    "Imprimir ticket",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE);
+            if (imprimir == JOptionPane.YES_OPTION) {
+                String ticket = TicketPrinter.buildCierreCajaTicket(
+                        cajaIdCerrada,
+                        fechaAperturaTurno,
+                        ahora,
+                        montoApertura,
+                        ventasEfectivo,
+                        ventasTarjeta,
+                        ventasTransferencia,
+                        entradas,
+                        salidas,
+                        esperado,
+                        contado,
+                        diferencia);
+                TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
+                if (!result.printed) {
+                    JOptionPane.showMessageDialog(this,
+                            result.message + "\n\n" + result.ticketText,
+                            "Ticket de cierre",
+                            JOptionPane.INFORMATION_MESSAGE);
+                } else {
+                    JOptionPane.showMessageDialog(this, result.message);
+                }
+            }
+
             refrescar();
         } catch (SQLException ex) {
             JOptionPane.showMessageDialog(this, "Error al cerrar caja: " + ex.getMessage(),
