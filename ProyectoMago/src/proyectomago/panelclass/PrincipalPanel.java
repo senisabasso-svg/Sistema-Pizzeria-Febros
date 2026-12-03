@@ -64,6 +64,8 @@ public class PrincipalPanel extends JPanel {
     private String precioSeleccionado = "0";
     private String nombreSeleccionado = "";
     private final ActionListener productoListener = e -> cargarPrecioProducto();
+    /** Evita doble cobro por doble click. */
+    private boolean cobrando = false;
 
     public PrincipalPanel() {
         setBackground(UiTheme.BG);
@@ -345,8 +347,8 @@ public class PrincipalPanel extends JPanel {
                         }
                     }
                 }
-                txtCodigo.setText("");
-                txtCodigo.requestFocusInWindow();
+                // Lector de barras: si matchea, suma directo al pedido (sin click).
+                agregarProducto();
             }
         } catch (SQLException e) {
             JOptionPane.showMessageDialog(this, "No se pudo buscar el código.\n" + e.getMessage(),
@@ -396,8 +398,17 @@ public class PrincipalPanel extends JPanel {
     }
 
     private void procesarOrden() {
+        if (cobrando) {
+            return;
+        }
         if (itemsActivos().isEmpty()) {
             JOptionPane.showMessageDialog(this, "Agregá al menos un producto al pedido.");
+            return;
+        }
+        if (!hayCajaAbierta()) {
+            JOptionPane.showMessageDialog(this,
+                    "No hay caja abierta. Abrí la caja antes de cobrar.",
+                    "Caja", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
@@ -406,32 +417,37 @@ public class PrincipalPanel extends JPanel {
             return;
         }
 
-        double total = getTotalPedido();
-        String ticket = TicketPrinter.buildSaleTicket(new ArrayList<>(itemsActivos()));
+        cobrando = true;
+        try {
+            double total = getTotalPedido();
+            String ticket = TicketPrinter.buildSaleTicket(new ArrayList<>(itemsActivos()));
 
-        // Guardar venta SIEMPRE, aunque falle la impresora.
-        ArrayList<String> sinStock = new ArrayList<>();
-        boolean guardado = registrarVenta(total, sinStock, formaPago);
-        TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
+            // Guardar venta SIEMPRE, aunque falle la impresora.
+            ArrayList<String> sinStock = new ArrayList<>();
+            boolean guardado = registrarVenta(total, sinStock, formaPago);
+            TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
 
-        if (!result.printed) {
-            mostrarVistaPrevia("Vista previa del ticket", result.ticketText);
-        }
+            if (!result.printed) {
+                mostrarVistaPrevia("Vista previa del ticket", result.ticketText);
+            }
 
-        String msg = (guardado
-                ? "Venta " + ("TARJETA".equals(formaPago) ? "con tarjeta" : "en efectivo") + " registrada. "
-                : "No se pudo guardar el informe. ")
-                + result.message;
-        if (guardado && !sinStock.isEmpty()) {
-            msg += "\n\nNo se descontó stock para: " + String.join(", ", sinStock)
-                    + ".\nCreá o alineá el nombre en Stock si corresponde.";
-        }
-        JOptionPane.showMessageDialog(this, msg, "Pedido procesado",
-                guardado ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+            String msg = (guardado
+                    ? "Venta " + etiquetaFormaPago(formaPago) + " registrada. "
+                    : "No se pudo guardar el informe. ")
+                    + result.message;
+            if (guardado && !sinStock.isEmpty()) {
+                msg += "\n\nNo se descontó stock para: " + String.join(", ", sinStock)
+                        + ".\nCreá o alineá el nombre en Stock si corresponde.";
+            }
+            JOptionPane.showMessageDialog(this, msg, "Pedido procesado",
+                    guardado ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
 
-        if (guardado) {
-            txtNota.setText("");
-            cerrarVentaCobrada();
+            if (guardado) {
+                txtNota.setText("");
+                cerrarVentaCobrada();
+            }
+        } finally {
+            cobrando = false;
         }
     }
 
@@ -633,38 +649,63 @@ public class PrincipalPanel extends JPanel {
 
     /** Cobra la pestaña activa (mismo flujo que el botón). */
     public boolean cobrarVentaActivaDesde(Component parent) {
+        if (cobrando) {
+            return false;
+        }
         if (itemsActivos().isEmpty()) {
             return true;
+        }
+        if (!hayCajaAbierta()) {
+            JOptionPane.showMessageDialog(parent,
+                    "No hay caja abierta. Abrí la caja antes de cobrar.",
+                    "Caja", JOptionPane.WARNING_MESSAGE);
+            return false;
         }
         String formaPago = elegirFormaPago();
         if (formaPago == null) {
             return false;
         }
-        double total = getTotalPedido();
-        String ticket = TicketPrinter.buildSaleTicket(new ArrayList<>(itemsActivos()));
-        ArrayList<String> sinStock = new ArrayList<>();
-        boolean guardado = registrarVenta(total, sinStock, formaPago);
-        TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
-        String msg = (guardado
-                ? "Venta " + ("TARJETA".equals(formaPago) ? "con tarjeta" : "en efectivo") + " registrada. "
-                : "No se pudo guardar. ")
-                + result.message;
-        if (guardado && !sinStock.isEmpty()) {
-            msg += "\n\nNo se descontó stock para: " + String.join(", ", sinStock);
+        cobrando = true;
+        try {
+            double total = getTotalPedido();
+            String ticket = TicketPrinter.buildSaleTicket(new ArrayList<>(itemsActivos()));
+            ArrayList<String> sinStock = new ArrayList<>();
+            boolean guardado = registrarVenta(total, sinStock, formaPago);
+            TicketPrinter.PrintResult result = TicketPrinter.printCopies(ticket, 1);
+            String msg = (guardado
+                    ? "Venta " + etiquetaFormaPago(formaPago) + " registrada. "
+                    : "No se pudo guardar. ")
+                    + result.message;
+            if (guardado && !sinStock.isEmpty()) {
+                msg += "\n\nNo se descontó stock para: " + String.join(", ", sinStock);
+            }
+            JOptionPane.showMessageDialog(parent, msg, "Pedido procesado",
+                    guardado ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+            if (!guardado) {
+                return false;
+            }
+            cerrarVentaCobrada();
+            return true;
+        } finally {
+            cobrando = false;
         }
-        JOptionPane.showMessageDialog(parent, msg, "Pedido procesado",
-                guardado ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
-        if (!guardado) {
+    }
+
+    private boolean hayCajaAbierta() {
+        String sql = "SELECT COUNT(*) FROM cajas WHERE estado = 'ABIERTA'";
+        try (Connection connection = new conection().getConnection();
+             PreparedStatement ps = connection.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() && rs.getInt(1) > 0;
+        } catch (SQLException e) {
             return false;
         }
-        cerrarVentaCobrada();
-        return true;
     }
 
 
-    /** @return EFECTIVO, TARJETA o null si canceló. */
+    /** @return EFECTIVO, TARJETA, TRANSFERENCIA o null si canceló. */
     private String elegirFormaPago() {
-        Object[] opciones = {"Efectivo", "Tarjeta"};
+        Object[] opciones = {"Efectivo", "Tarjeta", "Transferencia"};
         int sel = JOptionPane.showOptionDialog(
                 this,
                 "¿Cómo pagó el cliente?",
@@ -680,7 +721,20 @@ public class PrincipalPanel extends JPanel {
         if (sel == 1) {
             return "TARJETA";
         }
+        if (sel == 2) {
+            return "TRANSFERENCIA";
+        }
         return null;
+    }
+
+    private static String etiquetaFormaPago(String formaPago) {
+        if ("TARJETA".equals(formaPago)) {
+            return "con tarjeta";
+        }
+        if ("TRANSFERENCIA".equals(formaPago)) {
+            return "por transferencia";
+        }
+        return "en efectivo";
     }
 
     private boolean registrarVenta(double total) {
@@ -801,6 +855,9 @@ public class PrincipalPanel extends JPanel {
     private void abrirStock() {
         Window w = SwingUtilities.getWindowAncestor(this);
         JFrame frame = (w instanceof JFrame) ? (JFrame) w : null;
+        if (!AdminPin.pedir(frame)) {
+            return;
+        }
         StockDialog dialog = new StockDialog(frame);
         dialog.setVisible(true);
     }

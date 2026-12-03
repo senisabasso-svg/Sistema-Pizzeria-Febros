@@ -3,12 +3,18 @@ package proyectomago.panelclass;
 import connectDatabase.conection;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.File;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -22,11 +28,6 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.awt.Component;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.Desktop;
-import java.io.File;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -38,23 +39,27 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
-import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.JTree;
 import javax.swing.SpinnerDateModel;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import javax.swing.plaf.basic.BasicTableHeaderUI;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.DefaultTableModel;
-import javax.swing.table.JTableHeader;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeCellRenderer;
+import javax.swing.tree.DefaultTreeModel;
+import javax.swing.tree.TreePath;
+import javax.swing.tree.TreeSelectionModel;
 
 /**
- * Informes visuales: filtros por tipo/ganancia, KPIs y donuts.
+ * Informes visuales: KPIs, donuts y detalle expandible por caja/vendedor.
  */
 public class InformesDialog extends JDialog {
 
-    private final DefaultTableModel model;
-    private final JTable table;
+    private final DefaultMutableTreeNode treeRoot = new DefaultMutableTreeNode("Cajas");
+    private final DefaultTreeModel treeModel = new DefaultTreeModel(treeRoot);
+    private final JTree treeCajas = new JTree(treeModel);
+    private final List<CajaResumen> cajasVisibles = new ArrayList<>();
+
     private final JSpinner spinDesde;
     private final JSpinner spinHasta;
     private final JComboBox<String> comboTipo = new JComboBox<>();
@@ -68,12 +73,10 @@ public class InformesDialog extends JDialog {
     private final JLabel kpiMargen = new JLabel("0%");
     private final JLabel kpiEfectivo = new JLabel("$0");
     private final JLabel kpiTarjeta = new JLabel("$0");
+    private final JLabel kpiTransferencia = new JLabel("$0");
     private final JLabel lblHint = new JLabel(" ");
-    /** Día SQL (yyyy-MM-dd) por fila visible de la tabla. */
-    private final List<String> rowDayKeys = new ArrayList<>();
 
     private static final DateTimeFormatter SQL_DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-    private static final DateTimeFormatter SHOW_DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String[] TIPOS_BASE;
 
     static {
@@ -105,23 +108,27 @@ public class InformesDialog extends JDialog {
         spinDesde.setEditor(new JSpinner.DateEditor(spinDesde, "dd/MM/yyyy"));
         spinHasta.setEditor(new JSpinner.DateEditor(spinHasta, "dd/MM/yyyy"));
 
-        model = new DefaultTableModel(
-                new Object[]{"Fecha", "Ventas", "Efectivo", "Tarjeta", "Costo", "Ganancia", "Margen"}, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        table = new JTable(model);
-        styleTable(table);
-        table.addMouseListener(new MouseAdapter() {
+        styleTree(treeCajas);
+        treeCajas.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
-                    int row = table.getSelectedRow();
-                    if (row >= 0 && row < rowDayKeys.size()) {
-                        abrirDetalleDia(rowDayKeys.get(row));
-                    }
+                TreePath path = treeCajas.getPathForLocation(e.getX(), e.getY());
+                if (path == null) {
+                    return;
+                }
+                Object last = path.getLastPathComponent();
+                if (!(last instanceof DefaultMutableTreeNode)) {
+                    return;
+                }
+                DefaultMutableTreeNode node = (DefaultMutableTreeNode) last;
+                if (!(node.getUserObject() instanceof CajaResumen)) {
+                    return;
+                }
+                // Un clic en la caja: expandir/colapsar para ver sus ventas.
+                if (treeCajas.isExpanded(path)) {
+                    treeCajas.collapsePath(path);
+                } else {
+                    treeCajas.expandPath(path);
                 }
             }
         });
@@ -146,15 +153,14 @@ public class InformesDialog extends JDialog {
         JPanel detail = new UiTheme.RoundedPanel(16, UiTheme.SURFACE, UiTheme.BORDER);
         detail.setLayout(new BorderLayout(0, 8));
         detail.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
-        JLabel detailTitle = new JLabel("Detalle diario · doble clic en un día para ver ventas");
+        JLabel detailTitle = new JLabel("Detalle por caja · clic en una caja para expandir sus ventas");
         detailTitle.setFont(UiTheme.HEADING);
         detailTitle.setForeground(UiTheme.INK);
-        JScrollPane scroll = new JScrollPane(table);
+        JScrollPane scroll = new JScrollPane(treeCajas);
         UiTheme.styleScroll(scroll);
         detail.add(detailTitle, BorderLayout.NORTH);
         detail.add(scroll, BorderLayout.CENTER);
 
-        // Tabla en CENTER para que siempre crezca; gráficos arriba con alto fijo.
         JPanel center = new JPanel(new BorderLayout(0, 10));
         center.setOpaque(false);
         center.add(charts, BorderLayout.NORTH);
@@ -178,7 +184,7 @@ public class InformesDialog extends JDialog {
         JLabel title = new JLabel("Informes");
         title.setFont(UiTheme.HEADING);
         title.setForeground(UiTheme.INK);
-        JLabel sub = new JLabel("Ventas, costos y margen del período");
+        JLabel sub = new JLabel("Ventas, costos y margen del período · agrupado por caja");
         sub.setFont(UiTheme.SMALL);
         sub.setForeground(UiTheme.MUTED);
         JPanel texts = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
@@ -193,7 +199,8 @@ public class InformesDialog extends JDialog {
         c.insets = new Insets(2, 4, 2, 4);
         c.anchor = GridBagConstraints.WEST;
 
-        c.gridx = 0; c.gridy = 0;
+        c.gridx = 0;
+        c.gridy = 0;
         row.add(label("Desde"), c);
         c.gridx = 1;
         styleSpinner(spinDesde);
@@ -216,7 +223,7 @@ public class InformesDialog extends JDialog {
         row.add(label("Gan. mín."), c);
         c.gridx = 7;
         styleField(txtGananciaMin);
-        txtGananciaMin.setToolTipText("Solo días con ganancia ≥ este monto (vacío = sin filtro)");
+        txtGananciaMin.setToolTipText("Solo cajas con ganancia ≥ este monto (vacío = sin filtro)");
         row.add(txtGananciaMin, c);
 
         JButton btnBuscar = primaryButton("Aplicar");
@@ -240,11 +247,12 @@ public class InformesDialog extends JDialog {
     }
 
     private JPanel buildKpis() {
-        JPanel row = new JPanel(new GridLayout(1, 6, 8, 0));
+        JPanel row = new JPanel(new GridLayout(1, 7, 6, 0));
         row.setOpaque(false);
         row.add(compactKpi("Ventas", kpiVentas, UiTheme.INK));
         row.add(compactKpi("Efectivo", kpiEfectivo, UiTheme.INK));
         row.add(compactKpi("Tarjeta", kpiTarjeta, UiTheme.ACCENT));
+        row.add(compactKpi("Transf.", kpiTransferencia, UiTheme.ACCENT));
         row.add(compactKpi("Costo", kpiCosto, UiTheme.MUTED));
         row.add(compactKpi("Ganancia", kpiGanancia, UiTheme.SUCCESS));
         row.add(compactKpi("Margen", kpiMargen, UiTheme.ACCENT));
@@ -366,12 +374,14 @@ public class InformesDialog extends JDialog {
     }
 
     private void buscar() {
-        model.setRowCount(0);
-        rowDayKeys.clear();
+        treeRoot.removeAllChildren();
+        cajasVisibles.clear();
+
         Date desdeDate = (Date) spinDesde.getValue();
         Date hastaDate = (Date) spinHasta.getValue();
         if (desdeDate.after(hastaDate)) {
             JOptionPane.showMessageDialog(this, "La fecha «Desde» no puede ser posterior a «Hasta».");
+            treeModel.reload(treeRoot);
             return;
         }
 
@@ -381,119 +391,139 @@ public class InformesDialog extends JDialog {
         boolean filtrarTipo = tipoFiltro != null && !"Todos".equalsIgnoreCase(tipoFiltro);
         Double gananciaMin = parseMonto(txtGananciaMin.getText().trim());
 
-        Map<String, double[]> porDia = new LinkedHashMap<>();
-        Map<String, Double> porTipo = new LinkedHashMap<>();
-        boolean hayDetalle = false;
+        double sumVentas = 0;
+        double sumCosto = 0;
+        double sumEfe = 0;
+        double sumTar = 0;
+        double sumTrf = 0;
+        int cajasCount = 0;
 
-        String sqlDetalle = "SELECT DATE(fecha) AS dia, tipo, "
-                + "SUM(subtotal) AS ventas, SUM(costo_total) AS costo, "
-                + "SUM(CASE WHEN upper(COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO')) = 'TARJETA' "
-                + "THEN subtotal ELSE 0 END) AS tarjeta, "
-                + "SUM(CASE WHEN upper(COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO')) <> 'TARJETA' "
-                + "THEN subtotal ELSE 0 END) AS efectivo "
-                + "FROM venta_detalle "
-                + "WHERE DATE(fecha) >= ? AND DATE(fecha) <= ? "
-                + (filtrarTipo ? "AND tipo = ? " : "")
-                + "GROUP BY DATE(fecha), tipo "
-                + "ORDER BY DATE(fecha) DESC";
+        String sqlCajas = "SELECT id, fecha_apertura, fecha_cierre, estado, "
+                + "COALESCE(NULLIF(trim(vendedor), ''), 'Sin vendedor') AS vendedor "
+                + "FROM cajas "
+                + "WHERE DATE(fecha_apertura) <= ? "
+                + "AND (fecha_cierre IS NULL OR DATE(fecha_cierre) >= ?) "
+                + "ORDER BY fecha_apertura DESC, id DESC";
 
         try (Connection connection = new conection().getConnection();
-             PreparedStatement ps = connection.prepareStatement(sqlDetalle)) {
-            ps.setString(1, desde.format(SQL_DAY));
-            ps.setString(2, hasta.format(SQL_DAY));
-            if (filtrarTipo) {
-                ps.setString(3, tipoFiltro);
-            }
+             PreparedStatement ps = connection.prepareStatement(sqlCajas)) {
+            ps.setString(1, hasta.format(SQL_DAY));
+            ps.setString(2, desde.format(SQL_DAY));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    hayDetalle = true;
-                    String dia = normalizeDay(rs.getString("dia"));
-                    String tipo = rs.getString("tipo");
-                    if (tipo == null || tipo.isBlank()) {
-                        tipo = "Otro";
+                    CajaResumen caja = new CajaResumen();
+                    caja.id = rs.getInt("id");
+                    caja.fechaApertura = rs.getString("fecha_apertura");
+                    caja.fechaCierre = rs.getString("fecha_cierre");
+                    caja.estado = rs.getString("estado");
+                    caja.vendedor = rs.getString("vendedor");
+
+                    List<VentaLinea> lineas = cargarVentasCaja(
+                            connection, caja.fechaApertura, caja.fechaCierre,
+                            filtrarTipo ? tipoFiltro : null);
+                    for (VentaLinea linea : lineas) {
+                        caja.ventas += linea.subtotal;
+                        caja.costo += linea.costoTotal;
+                        if ("TARJETA".equalsIgnoreCase(linea.formaPago)) {
+                            caja.tarjeta += linea.subtotal;
+                        } else if ("TRANSFERENCIA".equalsIgnoreCase(linea.formaPago)) {
+                            caja.transferencia += linea.subtotal;
+                        } else {
+                            caja.efectivo += linea.subtotal;
+                        }
                     }
-                    double ventas = rs.getDouble("ventas");
-                    double costo = rs.getDouble("costo");
-                    double efectivo = rs.getDouble("efectivo");
-                    double tarjeta = rs.getDouble("tarjeta");
-                    double[] acc = porDia.computeIfAbsent(dia, k -> new double[4]);
-                    acc[0] += ventas;
-                    acc[1] += costo;
-                    acc[2] += efectivo;
-                    acc[3] += tarjeta;
-                    porTipo.merge(tipo, ventas, Double::sum);
+                    caja.lineas = lineas;
+
+                    double ganancia = caja.ventas - caja.costo;
+                    if (gananciaMin != null && ganancia < gananciaMin) {
+                        continue;
+                    }
+
+                    DefaultMutableTreeNode cajaNode = new DefaultMutableTreeNode(caja);
+                    if (lineas.isEmpty()) {
+                        cajaNode.add(new DefaultMutableTreeNode(
+                                new VentaLinea("—", "Sin ventas en este turno", "", 0, 0, 0, "")));
+                    } else {
+                        for (VentaLinea linea : lineas) {
+                            cajaNode.add(new DefaultMutableTreeNode(linea));
+                        }
+                    }
+                    treeRoot.add(cajaNode);
+                    cajasVisibles.add(caja);
+                    cajasCount++;
+                    sumVentas += caja.ventas;
+                    sumCosto += caja.costo;
+                    sumEfe += caja.efectivo;
+                    sumTar += caja.tarjeta;
+                    sumTrf += caja.transferencia;
                 }
             }
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Error al consultar detalle: " + ex.getMessage(),
+            JOptionPane.showMessageDialog(this, "Error al consultar cajas: " + ex.getMessage(),
                     "Error", JOptionPane.ERROR_MESSAGE);
+            treeModel.reload(treeRoot);
             return;
         }
 
-        // Fallback: ventas diarias históricas sin costo/tipo.
-        if (!hayDetalle && !filtrarTipo) {
-            String sqlInf = "SELECT DATE(fecha) AS dia, total, fecha FROM informes "
-                    + "WHERE DATE(fecha) >= ? AND DATE(fecha) <= ? ORDER BY DATE(fecha) DESC";
-            try (Connection connection = new conection().getConnection();
-                 PreparedStatement ps = connection.prepareStatement(sqlInf)) {
-                ps.setString(1, desde.format(SQL_DAY));
-                ps.setString(2, hasta.format(SQL_DAY));
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        String dia = normalizeDay(rs.getString("dia"));
-                        if (dia == null) {
-                            String raw = rs.getString("fecha");
-                            dia = raw != null && raw.length() >= 10 ? raw.substring(0, 10) : raw;
-                        }
-                        double total = rs.getDouble("total");
-                        double[] acc = porDia.computeIfAbsent(dia, k -> new double[4]);
-                        acc[0] += total;
-                        acc[2] += total; // sin detalle: se asume efectivo
+        // Ventas del período que no caen en ninguna caja del rango (huérfanas).
+        try (Connection connection = new conection().getConnection()) {
+            List<VentaLinea> huerfanas = cargarVentasSinCaja(
+                    connection, desde, hasta, filtrarTipo ? tipoFiltro : null, cajasVisibles);
+            if (!huerfanas.isEmpty()) {
+                CajaResumen sinCaja = new CajaResumen();
+                sinCaja.id = -1;
+                sinCaja.vendedor = "Sin caja asignada";
+                sinCaja.estado = "—";
+                sinCaja.fechaApertura = desde.format(SQL_DAY) + " 00:00:00";
+                sinCaja.fechaCierre = hasta.format(SQL_DAY) + " 23:59:59";
+                for (VentaLinea linea : huerfanas) {
+                    sinCaja.ventas += linea.subtotal;
+                    sinCaja.costo += linea.costoTotal;
+                    if ("TARJETA".equalsIgnoreCase(linea.formaPago)) {
+                        sinCaja.tarjeta += linea.subtotal;
+                    } else if ("TRANSFERENCIA".equalsIgnoreCase(linea.formaPago)) {
+                        sinCaja.transferencia += linea.subtotal;
+                    } else {
+                        sinCaja.efectivo += linea.subtotal;
                     }
                 }
-            } catch (SQLException ex) {
-                JOptionPane.showMessageDialog(this, "Error al consultar informes: " + ex.getMessage(),
-                        "Error", JOptionPane.ERROR_MESSAGE);
-                return;
+                sinCaja.lineas = huerfanas;
+                double ganancia = sinCaja.ventas - sinCaja.costo;
+                if (gananciaMin == null || ganancia >= gananciaMin) {
+                    DefaultMutableTreeNode node = new DefaultMutableTreeNode(sinCaja);
+                    for (VentaLinea linea : huerfanas) {
+                        node.add(new DefaultMutableTreeNode(linea));
+                    }
+                    treeRoot.add(node);
+                    cajasVisibles.add(sinCaja);
+                    cajasCount++;
+                    sumVentas += sinCaja.ventas;
+                    sumCosto += sinCaja.costo;
+                    sumEfe += sinCaja.efectivo;
+                    sumTar += sinCaja.tarjeta;
+                    sumTrf += sinCaja.transferencia;
+                }
             }
-            lblHint.setText("Todavía no hay ventas con detalle. Procesá pedidos nuevos para ver tipo y ganancia.");
-        } else if (!hayDetalle && filtrarTipo) {
-            lblHint.setText("No hay ventas del tipo «" + tipoFiltro + "» en ese rango.");
-        } else {
-            lblHint.setText("Detalle por producto · filtro tipo/ganancia aplicados al período.");
+        } catch (SQLException ex) {
+            // No bloquea el informe principal.
         }
 
-        double sumVentas = 0;
-        double sumCosto = 0;
-        int dias = 0;
-
-        List<String> diasOrden = new ArrayList<>(porDia.keySet());
-        // Ya vienen DESC por query; LinkedHashMap conserva orden de inserción.
-        for (String diaSql : diasOrden) {
-            double[] v = porDia.get(diaSql);
-            double ventas = v[0];
-            double costo = v[1];
-            double efectivo = v.length > 2 ? v[2] : ventas;
-            double tarjeta = v.length > 3 ? v[3] : 0;
-            double ganancia = ventas - costo;
-            if (gananciaMin != null && ganancia < gananciaMin) {
-                continue;
+        Map<String, Double> porTipo = new LinkedHashMap<>();
+        for (CajaResumen caja : cajasVisibles) {
+            for (VentaLinea linea : caja.lineas) {
+                porTipo.merge(linea.tipo, linea.subtotal, Double::sum);
             }
-            double margen = ventas > 0 ? (ganancia * 100.0 / ventas) : 0;
-            LocalDate dia = LocalDate.parse(diaSql.substring(0, Math.min(10, diaSql.length())));
-            model.addRow(new Object[]{
-                dia.format(SHOW_DAY),
-                "$" + money(ventas),
-                "$" + money(efectivo),
-                "$" + money(tarjeta),
-                "$" + money(costo),
-                "$" + money(ganancia),
-                Math.round(margen) + "%"
-            });
-            rowDayKeys.add(diaSql.substring(0, Math.min(10, diaSql.length())));
-            sumVentas += ventas;
-            sumCosto += costo;
-            dias++;
+        }
+
+        treeModel.reload(treeRoot);
+        treeCajas.expandRow(0);
+        treeCajas.collapseRow(0);
+        // Dejar solo el root expandido (muestra cajas colapsadas).
+        for (int i = treeCajas.getRowCount() - 1; i >= 1; i--) {
+            treeCajas.collapseRow(i);
+        }
+        if (treeRoot.getChildCount() > 0) {
+            treeCajas.expandPath(new TreePath(treeRoot.getPath()));
         }
 
         lastVentas = sumVentas;
@@ -501,28 +531,26 @@ public class InformesDialog extends JDialog {
         lastGanancia = sumVentas - sumCosto;
         double margen = sumVentas > 0 ? (lastGanancia * 100.0 / sumVentas) : 0;
 
-        double[] pagos = sumarPorFormaPago(desde, hasta, filtrarTipo ? tipoFiltro : null);
         kpiVentas.setText("$" + money(sumVentas));
-        kpiEfectivo.setText("$" + money(pagos[0]));
-        kpiTarjeta.setText("$" + money(pagos[1]));
+        kpiEfectivo.setText("$" + money(sumEfe));
+        kpiTarjeta.setText("$" + money(sumTar));
+        kpiTransferencia.setText("$" + money(sumTrf));
         kpiCosto.setText("$" + money(sumCosto));
         kpiGanancia.setText("$" + money(lastGanancia));
         kpiGanancia.setForeground(lastGanancia >= 0 ? UiTheme.SUCCESS : UiTheme.ACCENT);
         kpiMargen.setText(Math.round(margen) + "%");
 
-        // Donut por tipo
         List<DonutChartPanel.Slice> slicesTipo = new ArrayList<>();
         int i = 0;
         for (Map.Entry<String, Double> e : porTipo.entrySet()) {
             slicesTipo.add(new DonutChartPanel.Slice(e.getKey(), e.getValue(), DonutChartPanel.colorAt(i++)));
         }
-        if (slicesTipo.isEmpty() && sumVentas > 0 && !filtrarTipo) {
+        if (slicesTipo.isEmpty() && sumVentas > 0) {
             slicesTipo.add(new DonutChartPanel.Slice("Ventas", sumVentas, DonutChartPanel.colorAt(0)));
         }
         chartTipo.setCenter("Total", "$" + money(sumVentas));
         chartTipo.setSlices(slicesTipo);
 
-        // Donut resultado: ganancia vs costo
         List<DonutChartPanel.Slice> slicesRes = new ArrayList<>();
         if (sumCosto > 0 || lastGanancia > 0) {
             if (sumCosto > 0) {
@@ -537,16 +565,113 @@ public class InformesDialog extends JDialog {
         chartResultado.setCenter("Margen", Math.round(margen) + "%");
         chartResultado.setSlices(slicesRes);
 
-        if (dias == 0 && (gananciaMin != null)) {
-            lblHint.setText("Ningún día supera la ganancia mínima de $" + money(gananciaMin) + ".");
-        } else if (dias == 0) {
-            lblHint.setText("Sin movimientos en ese rango con los filtros actuales.");
+        if (cajasCount == 0 && gananciaMin != null) {
+            lblHint.setText("Ninguna caja supera la ganancia mínima de $" + money(gananciaMin) + ".");
+        } else if (cajasCount == 0) {
+            lblHint.setText("No hay cajas ni ventas en ese rango con los filtros actuales.");
+        } else {
+            lblHint.setText(cajasCount + " caja(s) · clic para expandir las ventas de cada turno.");
         }
     }
 
+    private List<VentaLinea> cargarVentasCaja(Connection connection,
+                                             String fechaApertura,
+                                             String fechaCierre,
+                                             String tipoFiltro) throws SQLException {
+        List<VentaLinea> out = new ArrayList<>();
+        if (fechaApertura == null || fechaApertura.isBlank()) {
+            return out;
+        }
+        boolean conCierre = fechaCierre != null && !fechaCierre.isBlank();
+        String sql = "SELECT fecha, producto, COALESCE(tipo,'Otro') AS tipo, cantidad, subtotal, costo_total, "
+                + "COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO') AS forma_pago "
+                + "FROM venta_detalle WHERE fecha >= ? "
+                + (conCierre ? "AND fecha <= ? " : "")
+                + (tipoFiltro != null ? "AND tipo = ? " : "")
+                + "ORDER BY fecha, id";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            int idx = 1;
+            ps.setString(idx++, fechaApertura);
+            if (conCierre) {
+                ps.setString(idx++, fechaCierre);
+            }
+            if (tipoFiltro != null) {
+                ps.setString(idx, tipoFiltro);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(leerLinea(rs));
+                }
+            }
+        }
+        return out;
+    }
+
+    private List<VentaLinea> cargarVentasSinCaja(Connection connection,
+                                                 LocalDate desde,
+                                                 LocalDate hasta,
+                                                 String tipoFiltro,
+                                                 List<CajaResumen> cajas) throws SQLException {
+        List<VentaLinea> out = new ArrayList<>();
+        String sql = "SELECT fecha, producto, COALESCE(tipo,'Otro') AS tipo, cantidad, subtotal, costo_total, "
+                + "COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO') AS forma_pago "
+                + "FROM venta_detalle WHERE DATE(fecha) >= ? AND DATE(fecha) <= ? "
+                + (tipoFiltro != null ? "AND tipo = ? " : "")
+                + "ORDER BY fecha, id";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, desde.format(SQL_DAY));
+            ps.setString(2, hasta.format(SQL_DAY));
+            if (tipoFiltro != null) {
+                ps.setString(3, tipoFiltro);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String fecha = rs.getString("fecha");
+                    if (fechaCubiertaPorAlgunaCaja(fecha, cajas)) {
+                        continue;
+                    }
+                    out.add(leerLinea(rs));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean fechaCubiertaPorAlgunaCaja(String fecha, List<CajaResumen> cajas) {
+        if (fecha == null) {
+            return false;
+        }
+        for (CajaResumen caja : cajas) {
+            if (caja.id < 0) {
+                continue;
+            }
+            if (caja.fechaApertura != null && fecha.compareTo(caja.fechaApertura) >= 0) {
+                if (caja.fechaCierre == null || caja.fechaCierre.isBlank()
+                        || fecha.compareTo(caja.fechaCierre) <= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static VentaLinea leerLinea(ResultSet rs) throws SQLException {
+        String fecha = rs.getString("fecha");
+        String hora = fecha != null && fecha.length() >= 19 ? fecha.substring(11, 19) : "";
+        return new VentaLinea(
+                hora,
+                rs.getString("producto"),
+                rs.getString("tipo"),
+                rs.getInt("cantidad"),
+                rs.getDouble("subtotal"),
+                rs.getDouble("costo_total"),
+                rs.getString("forma_pago")
+        );
+    }
+
     private void exportarExcel() {
-        if (model.getRowCount() == 0) {
-            JOptionPane.showMessageDialog(this, "No hay datos para exportar. Aplicá un rango con ventas.");
+        if (cajasVisibles.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No hay datos para exportar. Aplicá un rango con cajas/ventas.");
             return;
         }
 
@@ -573,7 +698,7 @@ public class InformesDialog extends JDialog {
             String tipo = String.valueOf(comboTipo.getSelectedItem());
             List<String[]> rows = new ArrayList<>();
             rows.add(new String[]{"__STYLE__Title", nombre});
-            rows.add(new String[]{"Informe de ventas y ganancia"});
+            rows.add(new String[]{"Informe de ventas por caja"});
             rows.add(new String[]{"Desde", desde.replace('-', '/')});
             rows.add(new String[]{"Hasta", hasta.replace('-', '/')});
             rows.add(new String[]{"Tipo", tipo});
@@ -585,15 +710,24 @@ public class InformesDialog extends JDialog {
             double margen = lastVentas > 0 ? (lastGanancia * 100.0 / lastVentas) : 0;
             rows.add(new String[]{"Margen %", String.valueOf(Math.round(margen))});
             rows.add(new String[]{""});
-            rows.add(new String[]{"__STYLE__Header", "Fecha", "Ventas", "Costo", "Ganancia", "Margen"});
+            rows.add(new String[]{"__STYLE__Header",
+                    "Caja", "Vendedor", "Apertura", "Cierre", "Estado",
+                    "Ventas", "Efectivo", "Tarjeta", "Transferencia", "Costo", "Ganancia"});
 
-            for (int i = 0; i < model.getRowCount(); i++) {
+            for (CajaResumen caja : cajasVisibles) {
+                double gan = caja.ventas - caja.costo;
                 rows.add(new String[]{
-                    String.valueOf(model.getValueAt(i, 0)),
-                    stripMoney(model.getValueAt(i, 1)),
-                    stripMoney(model.getValueAt(i, 2)),
-                    stripMoney(model.getValueAt(i, 3)),
-                    stripPercent(model.getValueAt(i, 4))
+                    caja.id > 0 ? String.valueOf(caja.id) : "—",
+                    caja.vendedor,
+                    fmtFechaHora(caja.fechaApertura),
+                    caja.fechaCierre == null || caja.fechaCierre.isBlank() ? "Abierta" : fmtFechaHora(caja.fechaCierre),
+                    caja.estado == null ? "" : caja.estado,
+                    money(caja.ventas),
+                    money(caja.efectivo),
+                    money(caja.tarjeta),
+                    money(caja.transferencia),
+                    money(caja.costo),
+                    money(gan)
                 });
             }
 
@@ -616,22 +750,8 @@ public class InformesDialog extends JDialog {
         }
     }
 
-    private static String stripMoney(Object value) {
-        if (value == null) {
-            return "0";
-        }
-        return String.valueOf(value).replace("$", "").replace(".", "").replace(",", ".").trim();
-    }
-
-    private static String stripPercent(Object value) {
-        if (value == null) {
-            return "0";
-        }
-        return String.valueOf(value).replace("%", "").trim();
-    }
-
     private void mostrarVistaImpresion() {
-        if (model.getRowCount() == 0) {
+        if (cajasVisibles.isEmpty()) {
             JOptionPane.showMessageDialog(this, "No hay datos para mostrar.");
             return;
         }
@@ -641,7 +761,7 @@ public class InformesDialog extends JDialog {
         String tipo = String.valueOf(comboTipo.getSelectedItem());
         StringBuilder sb = new StringBuilder();
         sb.append(nombre).append("\n");
-        sb.append("INFORME DE VENTAS Y GANANCIA\n");
+        sb.append("INFORME POR CAJA\n");
         sb.append("Desde: ").append(show.format((Date) spinDesde.getValue())).append("\n");
         sb.append("Hasta: ").append(show.format((Date) spinHasta.getValue())).append("\n");
         sb.append("Tipo: ").append(tipo).append("\n");
@@ -650,14 +770,11 @@ public class InformesDialog extends JDialog {
         sb.append(String.format("Costo:     $%s\n", money(lastCosto)));
         sb.append(String.format("Ganancia:  $%s\n", money(lastGanancia)));
         sb.append("--------------------------------\n");
-        for (int i = 0; i < model.getRowCount(); i++) {
-            sb.append(model.getValueAt(i, 0)).append("  ")
-                    .append(model.getValueAt(i, 1)).append("  gan ")
-                    .append(model.getValueAt(i, 3)).append("  ")
-                    .append(model.getValueAt(i, 4)).append("\n");
+        for (CajaResumen caja : cajasVisibles) {
+            sb.append(caja.toString()).append("\n");
         }
 
-        JTextArea area = new JTextArea(sb.toString(), 18, 40);
+        JTextArea area = new JTextArea(sb.toString(), 18, 48);
         area.setFont(UiTheme.MONO);
         area.setEditable(false);
         int opcion = JOptionPane.showOptionDialog(this, new JScrollPane(area), "Vista del informe",
@@ -665,124 +782,8 @@ public class InformesDialog extends JDialog {
                 new Object[]{"Imprimir", "Cerrar"}, "Cerrar");
         if (opcion == 0) {
             TicketPrinter.PrintResult result = TicketPrinter.printCopies(sb.toString() + "\n\n", 1);
-                JOptionPane.showMessageDialog(this, result.message);
-            }
-    }
-
-    private static String normalizeDay(String diaSql) {
-        if (diaSql == null || diaSql.isBlank()) {
-            return null;
+            JOptionPane.showMessageDialog(this, result.message);
         }
-        return diaSql.substring(0, Math.min(10, diaSql.length()));
-    }
-
-
-    private double[] sumarPorFormaPago(LocalDate desde, LocalDate hasta, String tipoFiltro) {
-        double efectivo = 0;
-        double tarjeta = 0;
-        String sql = "SELECT COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO') AS forma_pago, "
-                + "SUM(subtotal) AS total FROM venta_detalle "
-                + "WHERE DATE(fecha) >= ? AND DATE(fecha) <= ? "
-                + (tipoFiltro != null ? "AND tipo = ? " : "")
-                + "GROUP BY COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO')";
-        try (Connection connection = new conection().getConnection();
-             PreparedStatement ps = connection.prepareStatement(sql)) {
-            ps.setString(1, desde.format(SQL_DAY));
-            ps.setString(2, hasta.format(SQL_DAY));
-            if (tipoFiltro != null) {
-                ps.setString(3, tipoFiltro);
-            }
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    String forma = rs.getString("forma_pago");
-                    double total = rs.getDouble("total");
-                    if ("TARJETA".equalsIgnoreCase(forma)) {
-                        tarjeta += total;
-                    } else {
-                        efectivo += total;
-                    }
-                }
-            }
-        } catch (SQLException e) {
-            // ignore
-        }
-        return new double[]{efectivo, tarjeta};
-    }
-
-    private void abrirDetalleDia(String diaSql) {
-        if (diaSql == null || diaSql.isBlank()) {
-            return;
-        }
-        DefaultTableModel det = new DefaultTableModel(
-                new Object[]{"Hora", "Producto", "Tipo", "Cant.", "Subtotal", "Pago"}, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        double totEfe = 0;
-        double totTar = 0;
-        String sql = "SELECT fecha, producto, COALESCE(tipo,'Otro') AS tipo, cantidad, subtotal, "
-                + "COALESCE(NULLIF(trim(forma_pago), ''), 'EFECTIVO') AS forma_pago "
-                + "FROM venta_detalle WHERE DATE(fecha) = ? ORDER BY fecha, id";
-        try (Connection connection = new conection().getConnection();
-             PreparedStatement ps = connection.prepareStatement(sql)) {
-            ps.setString(1, diaSql);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    String fecha = rs.getString("fecha");
-                    String hora = fecha != null && fecha.length() >= 19 ? fecha.substring(11, 19) : "";
-                    String pago = rs.getString("forma_pago");
-                    double sub = rs.getDouble("subtotal");
-                    if ("TARJETA".equalsIgnoreCase(pago)) {
-                        totTar += sub;
-                    } else {
-                        totEfe += sub;
-                    }
-                    det.addRow(new Object[]{
-                        hora,
-                        rs.getString("producto"),
-                        rs.getString("tipo"),
-                        rs.getInt("cantidad"),
-                        "$" + money(sub),
-                        pago
-                    });
-                }
-            }
-        } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Error al cargar detalle: " + ex.getMessage(),
-                    "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        JDialog dlg = new JDialog(this, "Ventas del " + diaSql, true);
-        dlg.setSize(780, 520);
-        dlg.setLocationRelativeTo(this);
-        dlg.getContentPane().setBackground(UiTheme.BG);
-        dlg.setLayout(new BorderLayout(10, 10));
-        ((JPanel) dlg.getContentPane()).setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
-
-        JLabel resumen = new JLabel(String.format(
-                "<html><b>Total:</b> $%.0f &nbsp;&nbsp; <b>Efectivo:</b> $%.0f &nbsp;&nbsp; <b>Tarjeta:</b> $%.0f"
-                        + "<br><span style='color:gray'>Detalle de ítems vendidos ese día</span></html>",
-                totEfe + totTar, totEfe, totTar));
-        resumen.setFont(UiTheme.BODY);
-
-        JTable tDet = new JTable(det);
-        styleTable(tDet);
-        JScrollPane scroll = new JScrollPane(tDet);
-        UiTheme.styleScroll(scroll);
-
-        JButton cerrar = primaryButton("Cerrar");
-        cerrar.addActionListener(e -> dlg.dispose());
-        JPanel south = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        south.setOpaque(false);
-        south.add(cerrar);
-
-        dlg.add(resumen, BorderLayout.NORTH);
-        dlg.add(scroll, BorderLayout.CENTER);
-        dlg.add(south, BorderLayout.SOUTH);
-        dlg.setVisible(true);
     }
 
     private static String money(double n) {
@@ -804,51 +805,58 @@ public class InformesDialog extends JDialog {
         return new java.sql.Date(date.getTime()).toLocalDate();
     }
 
-    private static void styleTable(JTable table) {
-        table.setFont(UiTheme.BODY);
-        table.setRowHeight(30);
-        table.setBackground(UiTheme.SURFACE);
-        table.setForeground(UiTheme.INK);
-        table.setGridColor(UiTheme.BORDER);
-        table.setSelectionBackground(UiTheme.ACCENT);
-        table.setSelectionForeground(Color.WHITE);
-        table.setFillsViewportHeight(true);
-        table.setShowHorizontalLines(true);
-        table.setShowVerticalLines(false);
+    private static String fmtFechaHora(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "—";
+        }
+        if (raw.length() >= 16) {
+            // yyyy-MM-dd HH:mm -> dd/MM HH:mm
+            String dia = raw.substring(8, 10) + "/" + raw.substring(5, 7);
+            String hora = raw.substring(11, 16);
+            return dia + " " + hora;
+        }
+        if (raw.length() >= 10) {
+            return raw.substring(8, 10) + "/" + raw.substring(5, 7) + "/" + raw.substring(0, 4);
+        }
+        return raw;
+    }
 
-        JTableHeader header = table.getTableHeader();
-        header.setUI(new BasicTableHeaderUI());
-        header.setFont(UiTheme.BODY_BOLD);
-        header.setOpaque(true);
-        header.setBackground(UiTheme.SURFACE_ALT);
-        header.setForeground(UiTheme.INK);
-        header.setReorderingAllowed(false);
-        header.setPreferredSize(new Dimension(10, 34));
-        header.setDefaultRenderer(new DefaultTableCellRenderer() {
+    private void styleTree(JTree tree) {
+        tree.setRootVisible(false);
+        tree.setShowsRootHandles(true);
+        tree.setRowHeight(28);
+        tree.setFont(UiTheme.BODY);
+        tree.setBackground(UiTheme.SURFACE);
+        tree.setForeground(UiTheme.INK);
+        tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
+        tree.setCellRenderer(new DefaultTreeCellRenderer() {
             @Override
-            public Component getTableCellRendererComponent(
-                    JTable tbl, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-                JLabel l = (JLabel) super.getTableCellRendererComponent(
-                        tbl, value, isSelected, hasFocus, row, column);
-                l.setOpaque(true);
-                l.setBackground(UiTheme.SURFACE_ALT);
-                l.setForeground(UiTheme.INK);
-                l.setFont(UiTheme.BODY_BOLD);
-                l.setBorder(BorderFactory.createCompoundBorder(
-                        BorderFactory.createMatteBorder(0, 0, 1, 0, UiTheme.BORDER),
-                        BorderFactory.createEmptyBorder(6, 10, 6, 10)
-                ));
-                return l;
+            public Component getTreeCellRendererComponent(
+                    JTree t, Object value, boolean sel, boolean expanded,
+                    boolean leaf, int row, boolean hasFocus) {
+                JLabel label = (JLabel) super.getTreeCellRendererComponent(
+                        t, value, sel, expanded, leaf, row, hasFocus);
+                label.setOpaque(true);
+                label.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+                Object uo = value instanceof DefaultMutableTreeNode
+                        ? ((DefaultMutableTreeNode) value).getUserObject() : value;
+                if (uo instanceof CajaResumen) {
+                    label.setFont(UiTheme.BODY_BOLD);
+                    label.setIcon(null);
+                } else {
+                    label.setFont(UiTheme.BODY.deriveFont(Font.PLAIN));
+                    label.setIcon(null);
+                }
+                if (sel) {
+                    label.setBackground(UiTheme.ACCENT);
+                    label.setForeground(Color.WHITE);
+                } else {
+                    label.setBackground(UiTheme.SURFACE);
+                    label.setForeground(UiTheme.INK);
+                }
+                return label;
             }
         });
-
-        DefaultTableCellRenderer right = new DefaultTableCellRenderer();
-        right.setHorizontalAlignment(JLabel.RIGHT);
-        right.setBackground(UiTheme.SURFACE);
-        right.setForeground(UiTheme.INK);
-        for (int col = 1; col <= 4; col++) {
-            table.getColumnModel().getColumn(col).setCellRenderer(right);
-        }
     }
 
     private static JLabel label(String text) {
@@ -880,5 +888,71 @@ public class InformesDialog extends JDialog {
 
     private static JButton secondaryButton(String text) {
         return UiTheme.secondaryButton(text);
+    }
+
+    private static final class CajaResumen {
+        int id;
+        String vendedor = "";
+        String fechaApertura;
+        String fechaCierre;
+        String estado = "";
+        double ventas;
+        double costo;
+        double efectivo;
+        double tarjeta;
+        double transferencia;
+        List<VentaLinea> lineas = new ArrayList<>();
+
+        @Override
+        public String toString() {
+            double gan = ventas - costo;
+            String cierre = (fechaCierre == null || fechaCierre.isBlank())
+                    ? "Abierta" : fmtFechaHora(fechaCierre);
+            if (id < 0) {
+                return String.format("Sin caja · %s · Ventas $%s · Efe $%s · Tar $%s · Trf $%s · Gan $%s",
+                        vendedor, money(ventas), money(efectivo), money(tarjeta), money(transferencia), money(gan));
+            }
+            return String.format("Caja #%d · %s · %s → %s · %s · Ventas $%s · Efe $%s · Tar $%s · Trf $%s · Gan $%s",
+                    id,
+                    vendedor,
+                    fmtFechaHora(fechaApertura),
+                    cierre,
+                    estado == null ? "" : estado,
+                    money(ventas),
+                    money(efectivo),
+                    money(tarjeta),
+                    money(transferencia),
+                    money(gan));
+        }
+    }
+
+    private static final class VentaLinea {
+        final String hora;
+        final String producto;
+        final String tipo;
+        final int cantidad;
+        final double subtotal;
+        final double costoTotal;
+        final String formaPago;
+
+        VentaLinea(String hora, String producto, String tipo, int cantidad,
+                   double subtotal, double costoTotal, String formaPago) {
+            this.hora = hora == null ? "" : hora;
+            this.producto = producto == null ? "" : producto;
+            this.tipo = tipo == null || tipo.isBlank() ? "Otro" : tipo;
+            this.cantidad = cantidad;
+            this.subtotal = subtotal;
+            this.costoTotal = costoTotal;
+            this.formaPago = formaPago == null || formaPago.isBlank() ? "EFECTIVO" : formaPago;
+        }
+
+        @Override
+        public String toString() {
+            if (cantidad <= 0 && (producto.startsWith("Sin ventas") || "—".equals(hora))) {
+                return "  " + producto;
+            }
+            return String.format("  %s  %s  x%d  $%s  %s",
+                    hora, producto, cantidad, money(subtotal), formaPago);
+        }
     }
 }

@@ -1,0 +1,117 @@
+PROD READY STRESS — Almacenes
+DB: c:\Users\senis\proyectoPizzeria\ProyectoMago\qa-reports\prod_ready_stress.db
+Vendors: 10 · Ventas/caja: 200 · Total ventas: 2000
+Elapsed ms: 86106
+
+PASS=106 FAIL=0 WARN=0
+
+PASS  seed.vendedores | vendedores=10
+PASS  seed.productos | productos=3
+PASS  caja.1.efe | efe db=6700.0 exp=6700.0
+PASS  caja.1.tar | tar db=6700.0 exp=6700.0
+PASS  caja.1.trf | trf db=6600.0 exp=6600.0
+PASS  caja.1.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.1.vendedor | vendedor caja
+PASS  caja.1.cerrada | estado
+PASS  caja.1.ventas.count | count ventas turno
+PASS  caja.2.efe | efe db=6700.0 exp=6700.0
+PASS  caja.2.tar | tar db=6700.0 exp=6700.0
+PASS  caja.2.trf | trf db=6600.0 exp=6600.0
+PASS  caja.2.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.2.vendedor | vendedor caja
+PASS  caja.2.cerrada | estado
+PASS  caja.2.ventas.count | count ventas turno
+PASS  caja.3.efe | efe db=6700.0 exp=6700.0
+PASS  caja.3.tar | tar db=6700.0 exp=6700.0
+PASS  caja.3.trf | trf db=6600.0 exp=6600.0
+PASS  caja.3.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.3.vendedor | vendedor caja
+PASS  caja.3.cerrada | estado
+PASS  caja.3.ventas.count | count ventas turno
+PASS  caja.4.efe | efe db=6700.0 exp=6700.0
+PASS  caja.4.tar | tar db=6700.0 exp=6700.0
+PASS  caja.4.trf | trf db=6600.0 exp=6600.0
+PASS  caja.4.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.4.vendedor | vendedor caja
+PASS  caja.4.cerrada | estado
+PASS  caja.4.ventas.count | count ventas turno
+PASS  caja.5.efe | efe db=6700.0 exp=6700.0
+PASS  caja.5.tar | tar db=6700.0 exp=6700.0
+PASS  caja.5.trf | trf db=6600.0 exp=6600.0
+PASS  caja.5.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.5.vendedor | vendedor caja
+PASS  caja.5.cerrada | estado
+PASS  caja.5.ventas.count | count ventas turno
+PASS  caja.6.efe | efe db=6700.0 exp=6700.0
+PASS  caja.6.tar | tar db=6700.0 exp=6700.0
+PASS  caja.6.trf | trf db=6600.0 exp=6600.0
+PASS  caja.6.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.6.vendedor | vendedor caja
+PASS  caja.6.cerrada | estado
+PASS  caja.6.ventas.count | count ventas turno
+PASS  caja.7.efe | efe db=6700.0 exp=6700.0
+PASS  caja.7.tar | tar db=6700.0 exp=6700.0
+PASS  caja.7.trf | trf db=6600.0 exp=6600.0
+PASS  caja.7.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.7.vendedor | vendedor caja
+PASS  caja.7.cerrada | estado
+PASS  caja.7.ventas.count | count ventas turno
+PASS  caja.8.efe | efe db=6700.0 exp=6700.0
+PASS  caja.8.tar | tar db=6700.0 exp=6700.0
+PASS  caja.8.trf | trf db=6600.0 exp=6600.0
+PASS  caja.8.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.8.vendedor | vendedor caja
+PASS  caja.8.cerrada | estado
+PASS  caja.8.ventas.count | count ventas turno
+PASS  caja.9.efe | efe db=6700.0 exp=6700.0
+PASS  caja.9.tar | tar db=6700.0 exp=6700.0
+PASS  caja.9.trf | trf db=6600.0 exp=6600.0
+PASS  caja.9.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.9.vendedor | vendedor caja
+PASS  caja.9.cerrada | estado
+PASS  caja.9.ventas.count | count ventas turno
+PASS  caja.10.efe | efe db=6700.0 exp=6700.0
+PASS  caja.10.tar | tar db=6700.0 exp=6700.0
+PASS  caja.10.trf | trf db=6600.0 exp=6600.0
+PASS  caja.10.esperado | esperado db=7700.0 exp=7700.0
+PASS  caja.10.vendedor | vendedor caja
+PASS  caja.10.cerrada | estado
+PASS  caja.10.ventas.count | count ventas turno
+PASS  global.ventas | total=2000 exp=2000
+PASS  global.cajas | cajas cerradas
+PASS  prod.create | sku nuevo
+PASS  prod.update.precio | precio editado
+PASS  prod.update.nombre | nombre editado
+PASS  prod.sell.after.edit | transf post-edit=350.0
+PASS  prod.sell.no.efe | efe post-edit=0.0
+PASS  informe.caja.1.total | ventas=20000.0
+PASS  informe.caja.1.vend | Vend1
+PASS  informe.caja.2.total | ventas=20000.0
+PASS  informe.caja.2.vend | Vend2
+PASS  informe.caja.3.total | ventas=20000.0
+PASS  informe.caja.3.vend | Vend3
+PASS  informe.caja.4.total | ventas=20000.0
+PASS  informe.caja.4.vend | Vend4
+PASS  informe.caja.5.total | ventas=20000.0
+PASS  informe.caja.5.vend | Vend5
+PASS  informe.caja.6.total | ventas=20000.0
+PASS  informe.caja.6.vend | Vend6
+PASS  informe.caja.7.total | ventas=20000.0
+PASS  informe.caja.7.vend | Vend7
+PASS  informe.caja.8.total | ventas=20000.0
+PASS  informe.caja.8.vend | Vend8
+PASS  informe.caja.9.total | ventas=20000.0
+PASS  informe.caja.9.vend | Vend9
+PASS  informe.caja.10.total | ventas=20000.0
+PASS  informe.caja.10.vend | Vend10
+PASS  estado.sin.caja.abierta | abiertas=0
+PASS  prod.block.cobro.sin.caja | hay guard de caja abierta
+PASS  prod.block.doble.cobro | hay flag anti reentrada
+PASS  prod.pago.transferencia | opción Transferencia en cobro
+PASS  prod.stock.pin | PIN en stock
+PASS  prod.informes.por.caja | informes agrupados por caja
+PASS  prod.informes.vendedor | muestra vendedor
+
+VEREDICTO: OK_PARA_PRODUCCION_DATOS
+Stress de datos/caja OK. Revisar WARN si hay.
+permiteSinCajaCodigo=false

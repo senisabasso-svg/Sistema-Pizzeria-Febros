@@ -23,9 +23,13 @@ public class conection {
     }
 
     /**
-     * Prioridad: carpeta del JAR → carpeta padre → crear junto al JAR.
+     * Prioridad: -Dproyectomago.db.path → carpeta del JAR → carpeta padre → crear junto al JAR.
      */
     public static String resolveDatabasePath() {
+        String override = System.getProperty("proyectomago.db.path");
+        if (override != null && !override.isBlank()) {
+            return new File(override.trim()).getAbsolutePath();
+        }
         try {
             File jarDir = new File(conection.class
                     .getProtectionDomain()

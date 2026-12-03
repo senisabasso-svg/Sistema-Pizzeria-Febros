@@ -270,15 +270,16 @@ public class CajaDialog extends JDialog {
         double salidas = sumarMovimientos("SALIDA");
         double ventasEfectivo = ventasPorForma("EFECTIVO");
         double ventasTarjeta = ventasPorForma("TARJETA");
+        double ventasTransferencia = ventasPorForma("TRANSFERENCIA");
         double esperado = montoApertura + ventasEfectivo + entradas - salidas;
 
         String quien = vendedorAbierto.isBlank() ? "" : " · " + vendedorAbierto;
         lblEstado.setText("Caja abierta · #" + cajaIdAbierta + quien);
         lblEstado.setForeground(UiTheme.SUCCESS);
         lblResumen.setText(String.format(
-                "<html>Apertura $%.0f · Efectivo $%.0f · Tarjeta $%.0f · Entradas $%.0f · Salidas $%.0f<br>"
-                        + "<b>Esperado en efectivo $%.0f</b> (tarjeta no suma al arqueo)</html>",
-                montoApertura, ventasEfectivo, ventasTarjeta, entradas, salidas, esperado));
+                "<html>Apertura $%.0f · Efectivo $%.0f · Tarjeta $%.0f · Transf. $%.0f · Entradas $%.0f · Salidas $%.0f<br>"
+                        + "<b>Esperado en efectivo $%.0f</b> (tarjeta/transf. no suman al arqueo)</html>",
+                montoApertura, ventasEfectivo, ventasTarjeta, ventasTransferencia, entradas, salidas, esperado));
     }
 
     private void cargarVentasTurno() {
@@ -468,6 +469,7 @@ public class CajaDialog extends JDialog {
         double salidas = sumarMovimientos("SALIDA");
         double ventasEfectivo = ventasPorForma("EFECTIVO");
         double ventasTarjeta = ventasPorForma("TARJETA");
+        double ventasTransferencia = ventasPorForma("TRANSFERENCIA");
         double esperado = montoApertura + ventasEfectivo + entradas - salidas;
 
         String contadoTxt = (String) JOptionPane.showInputDialog(
@@ -476,8 +478,9 @@ public class CajaDialog extends JDialog {
                         + "------------------\n"
                         + "Apertura: $" + String.format("%.0f", montoApertura) + "\n"
                         + "Ventas efectivo: $" + String.format("%.0f", ventasEfectivo) + "\n"
-                        + "Ventas tarjeta: $" + String.format("%.0f", ventasTarjeta)
-                        + " (no suman al arqueo)\n"
+                        + "Ventas tarjeta: $" + String.format("%.0f", ventasTarjeta) + "\n"
+                        + "Ventas transferencia: $" + String.format("%.0f", ventasTransferencia)
+                        + "\n(tarjeta/transf. no suman al arqueo)\n"
                         + "Entradas: $" + String.format("%.0f", entradas) + "\n"
                         + "Salidas: $" + String.format("%.0f", salidas) + "\n"
                         + "Esperado en efectivo: $" + String.format("%.0f", esperado)
@@ -513,7 +516,8 @@ public class CajaDialog extends JDialog {
                     + "Efectivo esperado: $" + String.format("%.0f", esperado) + "\n"
                     + "Efectivo contado: $" + String.format("%.0f", contado) + "\n"
                     + "Diferencia efectivo: $" + String.format("%.0f", diferencia) + "\n"
-                    + "Ventas con tarjeta: $" + String.format("%.0f", ventasTarjeta);
+                    + "Ventas con tarjeta: $" + String.format("%.0f", ventasTarjeta) + "\n"
+                    + "Ventas por transferencia: $" + String.format("%.0f", ventasTransferencia);
             JOptionPane.showMessageDialog(this, msg, "Cierre de caja", JOptionPane.INFORMATION_MESSAGE);
             refrescar();
         } catch (SQLException ex) {
